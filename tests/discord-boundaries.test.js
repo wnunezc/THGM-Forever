@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  ChannelType, ComponentType, MessageFlags, MessageFlagsBitField, OverwriteType,
+  PermissionFlagsBits as Permissions, PermissionsBitField,
+} from 'discord.js';
+import { DiscordAdapter } from '../src/discord-adapter.js';
+import { RegistrationUI } from '../src/ui.js';
+
+test('El historial admite solo concesiones de visibilidad propias del bot', async () => {
+  const overwrites = new Map([
+    ['guild', { id: 'guild', type: OverwriteType.Role, allow: new PermissionsBitField(), deny: new PermissionsBitField(Permissions.ViewChannel) }],
+    ['bot-role', { id: 'bot-role', type: OverwriteType.Role, allow: new PermissionsBitField(Permissions.ViewChannel) }],
+  ]);
+  const channel = {
+    type: ChannelType.GuildText,
+    isTextBased: () => true,
+    isSendable: () => true,
+    permissionOverwrites: { cache: overwrites },
+  };
+  const guild = {
+    id: 'guild',
+    members: { me: { id: 'bot' } },
+    roles: { botRoleFor: () => ({ id: 'bot-role' }) },
+    channels: { fetch: async (_id, options) => {
+      assert.equal(options.force, true);
+      return channel;
+    } },
+  };
+  const adapter = new DiscordAdapter(guild, { storageChannel: 'storage' });
+  assert.equal(await adapter.storageChannel(), channel);
+  overwrites.set('member', { id: 'member', type: OverwriteType.Member, allow: new PermissionsBitField(Permissions.ViewChannel) });
+  await assert.rejects(adapter.storageChannel(), /solo debe conceder Ver canal al bot/);
+});
+
+test('La asignación vuelve a verificar los permisos del rol', async () => {
+  const role = { comparePositionTo: () => -1, permissions: new PermissionsBitField() };
+  const guild = {
+    id: 'guild',
+    members: { me: { roles: { highest: 'bot-role' } } },
+    roles: { fetch: async () => role },
+  };
+  const assigned = [];
+  const member = { roles: { cache: new Set(), add: async id => assigned.push(id) } };
+  const adapter = new DiscordAdapter(guild, { rulesRole: 'rules' });
+
+  await adapter.grantRules(member);
+  role.permissions.add(Permissions.ManageRoles);
+  await assert.rejects(adapter.grantRules(member), /permisos elevados/);
+  assert.deepEqual(assigned, ['rules']);
+});
+
+test('El registro se confirma desde la última vista previa de la sesión', async () => {
+  const catalog = JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url), 'utf8'));
+  const config = { guildId: 'guild', registrationChannel: 'registration', rulesRole: 'rules', guildName: 'Guild', faction: 'Horda', catalog };
+  const member = { id: 'user', roles: { cache: new Set(['rules']) } };
+  const names = [];
+  const service = {
+    preview: async (_member, draft, first, last) => ({ ...draft, name: first + ' ' + last, isMain: true, preview: 'Jugador' }),
+    register: async (_user, preview) => { names.push(preview.name); return true; },
+    flush: async () => {},
+  };
+  const ui = new RegistrationUI(config, { panel: () => 'panel' }, service, { member: async () => member });
+  const form = { id: 'form', flags: new MessageFlagsBitField(MessageFlags.Ephemeral) };
+  let modal;
+  let edited;
+  const interaction = (customId, overrides) => ({
+    guildId: 'guild', channelId: 'registration', user: { id: 'user' }, message: form, customId,
+    deferReply: async () => {}, deferUpdate: async () => {}, update: async () => {},
+    editReply: async payload => { edited = payload; return form; },
+    showModal: async payload => { modal = payload.toJSON(); },
+    ...overrides,
+  });
+
+  const panel = { id: 'panel', flags: new MessageFlagsBitField() };
+  await ui.handle(interaction('thgm:start', { message: panel }));
+  await ui.handle(interaction('thgm:race', { values: ['Orco'] }));
+  await ui.handle(interaction('thgm:class', { values: ['Brujo'] }));
+  await ui.handle(interaction('thgm:role', { values: ['DPS'] }));
+  const submit = async (action, id, first) => {
+    await ui.handle(interaction(action, { id }));
+    assert.ok(modal.components.every(component => component.type === ComponentType.Label));
+    await ui.handle(interaction(modal.custom_id, {
+      isModalSubmit: () => true, isFromMessage: () => true,
+      fields: { getTextInputValue: field => field === 'first' ? first : 'Anm' },
+    }));
+    return edited.components[0].toJSON().components[0].custom_id;
+  };
+  const initial = await submit('thgm:continue', '1', 'Guld');
+  const current = await submit('thgm:correct', '2', 'Otro');
+  await assert.rejects(ui.handle(interaction(initial)), /última vista previa/);
+  await ui.handle(interaction(current));
+  assert.deepEqual(names, ['Otro Anm']);
+});

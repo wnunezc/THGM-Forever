@@ -1,0 +1,138 @@
+
+> thgm-forever@0.2.0-alpha test
+> node --test
+
+TAP version 13
+# (node:1949) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Reintento de aviso: 1 offline
+# Subtest: Nombre de dos partes y normalización
+ok 1 - Nombre de dos partes y normalización
+  ---
+  duration_ms: 2.919966
+  type: 'test'
+  ...
+# Subtest: Apodo conserva nombre base y evita sufijos duplicados por contrato
+ok 2 - Apodo conserva nombre base y evita sufijos duplicados por contrato
+  ---
+  duration_ms: 0.830348
+  type: 'test'
+  ...
+# Subtest: AND de permisos, cuatro combinaciones
+ok 3 - AND de permisos, cuatro combinaciones
+  ---
+  duration_ms: 0.137953
+  type: 'test'
+  ...
+# Subtest: Catálogo dependiente y límite de profesiones
+ok 4 - Catálogo dependiente y límite de profesiones
+  ---
+  duration_ms: 0.198622
+  type: 'test'
+  ...
+# Subtest: Registro exige reglas; reglas solas no habilitan acceso
+ok 5 - Registro exige reglas; reglas solas no habilitan acceso
+  ---
+  duration_ms: 3.572205
+  type: 'test'
+  ...
+# Subtest: Confirmar registro, roles, apodo, reporte y no duplicación de envío normal
+ok 6 - Confirmar registro, roles, apodo, reporte y no duplicación de envío normal
+  ---
+  duration_ms: 2.89291
+  type: 'test'
+  ...
+# Subtest: Retirar reglas revoca acceso; reaceptar recupera acceso
+ok 7 - Retirar reglas revoca acceso; reaceptar recupera acceso
+  ---
+  duration_ms: 1.931338
+  type: 'test'
+  ...
+# Subtest: Duplicados insensibles a mayúsculas y dueño independiente
+ok 8 - Duplicados insensibles a mayúsculas y dueño independiente
+  ---
+  duration_ms: 2.07077
+  type: 'test'
+  ...
+# Subtest: Alt no altera apodo hasta elegirlo principal; no se acumulan sufijos
+ok 9 - Alt no altera apodo hasta elegirlo principal; no se acumulan sufijos
+  ---
+  duration_ms: 2.957471
+  type: 'test'
+  ...
+# Subtest: Cola recupera notificación fallida
+ok 10 - Cola recupera notificación fallida
+  ---
+  duration_ms: 1.728595
+  type: 'test'
+  ...
+# Subtest: Configuración rechaza roles repetidos, tokens ausentes y @everyone
+ok 11 - Configuración rechaza roles repetidos, tokens ausentes y @everyone
+  ---
+  duration_ms: 3.958024
+  type: 'test'
+  ...
+# (node:1950) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Discord journal replay restores records, panels, outbox and principal
+ok 12 - Discord journal replay restores records, panels, outbox and principal
+  ---
+  duration_ms: 5.537484
+  type: 'test'
+  ...
+# Subtest: Concurrent duplicate is rejected before journal append
+ok 13 - Concurrent duplicate is rejected before journal append
+  ---
+  duration_ms: 0.856943
+  type: 'test'
+  ...
+# Subtest: Missing journal event is detected
+ok 14 - Missing journal event is detected
+  ---
+  duration_ms: 1.350252
+  type: 'test'
+  ...
+# Subtest: Storage write failure blocks further writes
+ok 15 - Storage write failure blocks further writes
+  ---
+  duration_ms: 0.915621
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 106.648837
+
+Verificación local del 2 de diciembre de 2026 en Windows
+Node.js 22.23.5 y npm 11.13.0
+
+- npm install terminó correctamente y generó package-lock.json. La dependencia directa instalada fue discord.js 14.26.4.
+- npm ci --no-audit confirmó la instalación reproducible de 27 paquetes a partir del lockfile.
+- npm run check validó la sintaxis.
+- npm test ejecutó 15 pruebas. Pasaron las 15 y ninguna se omitió.
+- La comprobación local importó el adaptador y serializó los paneles de reglas e inscripción y el formulario de nombre con discord.js.
+- npm audit --json terminó con código 1 y reportó dos hallazgos. El alto corresponde a undici 6.24.1 y el moderado se atribuye a discord.js por esa dependencia. npm propuso discord.js 14.28.1.
+- La validación de .env confirmó que el token y los ocho IDs requeridos están sin completar. No se ejecutaron el arranque conectado, las pruebas A01–A16 ni la comprobación del catálogo en WoW Forever.
+
+Revisión y consolidación de la instalación del 2 de diciembre de 2026
+Node.js 22.23.5 y npm 11.13.0
+
+- npm.cmd ci --no-audit reprodujo la instalación de 25 paquetes con discord.js 14.28.1 y undici 6.29.1.
+- npm.cmd run check verificó la sintaxis y npm.cmd test superó 21 pruebas sin omisiones.
+- Se comprobó con dobles que el historial exige permisos privados, que se revalidan los roles antes de asignarlos, que el formulario usa componentes actuales y que la confirmación corresponde a la vista previa vigente.
+- Se comprobó que el historial puede reintentar una validación de canal fallida sin perder secuencia, y que la cola no reenvía un aviso confirmado por Discord mientras reintenta guardar su marca en el mismo proceso.
+- npm.cmd audit --audit-level=low informó cero vulnerabilidades conocidas y terminó con código 0.
+- docker compose config --quiet pasó. La construcción de la imagen quedó sin probar porque el daemon local no estaba disponible.
+- La consulta pública de la invitación confirmó THGM-Testing Bot y se configuró solo el ID del servidor en .env. Faltan el token, los cuatro IDs de canales y los tres IDs de roles. Las pruebas A01–A16 y la comprobación del catálogo en WoW Forever quedan pendientes.
+
+Asistente de instalación dentro de Discord
+
+- npm.cmd run check pasó en Node.js 22.23.5.
+- npm.cmd test pasó 26 pruebas sin omisiones. Las cinco añadidas cubren arranque con token e ID, permisos y segunda ejecución sin duplicados, recuperación de un rol tras pérdida de respuesta, protección de recursos ajenos y confirmación restringida.
+- docker compose config --quiet pasó. La construcción de la imagen sigue pendiente porque el daemon local no estaba disponible.
+- Faltan la prueba real en un servidor de Discord y la selección de alojamiento permanente. El modo de instalación guiada solo requiere token e ID del servidor en el entorno.
