@@ -77,7 +77,12 @@ async function activateRegistration(resources, { publish = false } = {}) {
     console.log(`THGM Forever operativo en ${guild.name}`);
   }
   for (const kind of ['rules', 'registration']) {
-    if (publish || (!legacyResources && !runtime.repo.panel(hostConfig.guildId, kind))) await runtime.ui.publish(kind);
+    const existing = runtime.repo.panel(hostConfig.guildId, kind);
+    if (publish || (!legacyResources && !existing)) {
+      await runtime.ui.publish(kind);
+    } else if (kind === 'rules' && existing) {
+      await runtime.ui.publish(kind, { onlyIfChanged: true });
+    }
   }
 }
 

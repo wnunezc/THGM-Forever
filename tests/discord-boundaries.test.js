@@ -8,6 +8,54 @@ import {
 import { DiscordAdapter } from '../src/discord-adapter.js';
 import { RegistrationUI } from '../src/ui.js';
 
+test('El panel muestra las seis normas, el ejemplo de apodo y el botón de aceptación', () => {
+  const registrationChannel = '100000000000000123';
+  for (const [language, label, finalRule] of [
+    ['es', 'Aceptar reglas', /Cambiá tu apodo al entrar/],
+    ['en', 'Accept rules', /Update your nickname when you join/],
+  ]) {
+    const ui = new RegistrationUI({ language, registrationChannel }, {}, {}, {});
+    const panel = ui.panel('rules');
+    const { description } = panel.embeds[0].toJSON();
+    assert.deepEqual([...description.matchAll(/^(\d)\. \*\*/gm)].map(match => match[1]), ['1', '2', '3', '4', '5', '6']);
+    assert.match(description, finalRule);
+    assert.ok(description.includes('`#addons`'));
+    assert.ok(description.includes('`Juan (Zorro De Jade)`'));
+    assert.ok(description.includes(`<#${registrationChannel}>`));
+    const [accept] = panel.components[0].toJSON().components;
+    assert.equal(accept.custom_id, 'thgm:accept');
+    assert.equal(accept.label, label);
+  }
+});
+
+test('Actualiza el panel de normas publicado y omite la edición si ya está al día', async () => {
+  let edits = 0;
+  const original = {
+    id: 'rules-panel',
+    embeds: [{ title: 'Reglas', description: 'Lee las normas publicadas por los administradores en este canal.' }],
+    async edit(panel) {
+      edits++;
+      this.embeds = panel.embeds.map(item => item.toJSON());
+    },
+  };
+  const discord = {
+    async channel(id) {
+      assert.equal(id, 'rules-channel');
+      return {
+        messages: { async fetch(options) { assert.equal(options.message, original.id); return original; } },
+        async send() { assert.fail('Debe editar el panel existente'); },
+      };
+    },
+  };
+  const repo = { panel: () => original.id, async savePanel() { assert.fail('El ID publicado debe conservarse'); } };
+  const config = { guildId: 'guild', rulesChannel: 'rules-channel', registrationChannel: 'registration-channel' };
+  const ui = new RegistrationUI(config, repo, {}, discord);
+  assert.equal(await ui.publish('rules', { onlyIfChanged: true }), original.id);
+  assert.match(original.embeds[0].description, /Tratemos a todos con respeto/);
+  await ui.publish('rules', { onlyIfChanged: true });
+  assert.equal(edits, 1);
+});
+
 test('El historial técnico restringe la visibilidad y las fichas admiten el rol Reclutadores', async () => {
   const overwrites = new Map([
     ['guild', { id: 'guild', type: OverwriteType.Role, allow: new PermissionsBitField(), deny: new PermissionsBitField(Permissions.ViewChannel) }],

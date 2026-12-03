@@ -9,16 +9,16 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Funcionalidad | Estado verificable |
 |---|---|
 | Asistente de instalación en Discord | El laboratorio mostró el selector anterior y un aviso de interacción fallida. La elección de idioma en un clic y la respuesta a botones repetidos pasaron pruebas automatizadas y quedan pendientes de verificar en Discord. |
-| Aceptación de reglas y acceso condicionado al registro de un personaje | Implementados. Pruebas locales superadas, aceptación en Discord pendiente. |
+| Aceptación de reglas y acceso condicionado al registro de un personaje | El panel incluye el reglamento completo y se actualiza en el mismo mensaje. La publicación y los permisos se probaron con dobles. Queda pendiente confirmar la vista en Discord. |
 | Registro privado, personaje principal, apodo, duplicados y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las fichas legibles, los permisos del rol Reclutadores y la conversión del historial se verificaron con dobles. Queda pendiente confirmar las fichas y los permisos en Discord. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Catálogo de raza, clase, función y profesiones | Provisional, pendiente de comprobar en WoW Forever. |
 
-El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 40 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
+El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 42 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
 
 ## Prioridad vigente
 
-1. Probar `/thgm-start` y la instalación nueva sobre el servidor de pruebas limpio. Publicar el reglamento y verificar el acceso con una cuenta ordinaria. [Plan de instalación](docs/PLAN-INSTALACION.md) · [Pruebas de aceptación](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
+1. Probar `/thgm-start` y la instalación nueva sobre el servidor de pruebas limpio. Confirmar la publicación automática del reglamento y verificar el acceso con una cuenta ordinaria. [Plan de instalación](docs/PLAN-INSTALACION.md) · [Pruebas de aceptación](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
 2. Tras validar la pasarela, retomar el seguimiento de reclutadores, la edición y eliminación de registros, la retención, los roles opcionales, la migración y la recuperación. Los planes posteriores quedan descritos en la [especificación](docs/PROJECT.md#decisiones-explícitas-y-pendientes).
 
 ## Decisiones vigentes

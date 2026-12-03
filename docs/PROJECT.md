@@ -67,7 +67,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 
 ## Flujo de pasarela
 
-1. Leer reglas y pulsar aceptar. Bot asigna etiqueta, habilita inscripción mediante permisos ya configurados.
+1. Leer las seis normas publicadas por el bot y pulsar **Aceptar reglas** en el mismo mensaje. El bot asigna la etiqueta y habilita el canal de inscripción mediante los permisos configurados.
 2. Registrar personaje: raza → clase → función → profesiones opcionales → modal de nombre/apellido → vista previa → confirmar.
 3. Guardar evento en Discord antes de aplicar roles; asignar etiqueta registrada y rol técnico cuando hay ambas condiciones; modificar apodo del principal.
 4. En una instalación anterior con canal de avisos configurado, publicar el aviso a reclutadores y reintentar si falla.

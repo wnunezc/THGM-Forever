@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, escapeMarkdown } from 'discord.js';
 import { UserError } from './domain.js';
 import { catalogLabel } from './i18n.js';
+import { guildRules } from './rules.js';
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const button=(id,label,style=ButtonStyle.Primary,disabled=false)=>new ButtonBuilder().setCustomId(`thgm:${id}`).setLabel(label).setStyle(style).setDisabled(disabled);
 const select = (id, label, values, current, optional, display) => row(new StringSelectMenuBuilder()
@@ -15,12 +16,17 @@ export class RegistrationUI {
   label(value) { return catalogLabel(this.config.language, value); }
 
   panel(kind) {
-    if (kind === 'rules') return {
-      embeds: [embed(this.t('📜 THGM Forever — Reglas', '📜 THGM Forever — Rules'), this.t(
-        'Lee las normas publicadas por los administradores en este canal. Al pulsar el botón confirmas que las has leído y aceptado.',
-        'Read the rules posted by the administrators in this channel. Select the button to confirm that you have read and accepted them.'))],
-      components: [row(button('accept', this.t('Aceptar reglas', 'Accept rules'), ButtonStyle.Success))],
-    };
+    if (kind === 'rules') {
+      const registration = `<#${this.config.registrationChannel}>`;
+      const next = this.t(
+        `Cuando termines de leer, tocá **Aceptar reglas** y registrá tu personaje en ${registration}. El bot actualiza tu apodo al confirmar el registro del personaje principal.`,
+        `When you finish reading, select **Accept rules** and register your character in ${registration}. The bot updates your nickname when you confirm your main character's registration.`,
+      );
+      return {
+        embeds: [embed(this.t('📜 THGM Forever — Reglas', '📜 THGM Forever — Rules'), this.t(guildRules.es, guildRules.en) + '\n\n' + next)],
+        components: [row(button('accept', this.t('Aceptar reglas', 'Accept rules'), ButtonStyle.Success))],
+      };
+    }
     const guild = escapeMarkdown(this.config.guildName);
     return {
       embeds: [embed(this.t('⚔️ THGM Forever — Gestión de personajes', '⚔️ THGM Forever — Character management'), this.t(
@@ -31,13 +37,13 @@ export class RegistrationUI {
     };
   }
 
-  publish(kind) {
-    const next = this.publication.then(() => this.publishPanel(kind));
+  publish(kind, { onlyIfChanged = false } = {}) {
+    const next = this.publication.then(() => this.publishPanel(kind, onlyIfChanged));
     this.publication = next.catch(() => {});
     return next;
   }
 
-  async publishPanel(kind) {
+  async publishPanel(kind, onlyIfChanged) {
     const channel = await this.discord.channel(kind === 'rules' ? this.config.rulesChannel : this.config.registrationChannel);
     const messageId = this.repo.panel(this.config.guildId, kind);
     let message;
@@ -50,7 +56,9 @@ export class RegistrationUI {
     }
     const panel = this.panel(kind);
     if (message) {
-      await message.edit(panel);
+      const current = message.embeds[0];
+      const desired = panel.embeds[0].data;
+      if (!onlyIfChanged || current?.title !== desired.title || current?.description !== desired.description) await message.edit(panel);
     } else {
       message = await channel.send(panel);
       await this.repo.savePanel(this.config.guildId, kind, message.id);

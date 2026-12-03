@@ -169,3 +169,10 @@ Selección de idioma en un clic del 3 de diciembre de 2026
 - npm.cmd run check pasó. npm.cmd test ejecutó 40 pruebas y todas pasaron.
 - Los dobles comprobaron que un solo clic fija el idioma del asistente y del bot, confirma la interacción antes de consultar los permisos y devuelve un aviso privado si se repite un botón en curso o de un paso anterior.
 - Queda pendiente comprobar el nuevo recorrido y el tiempo de respuesta en Discord real.
+
+Reglamento completo de Tártaro del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 42 pruebas y todas pasaron.
+- Se serializó el panel de Discord en español e inglés con las seis normas, el ejemplo del apodo, el enlace al canal de inscripción configurado y el botón de aceptación.
+- Con un doble de Discord se confirmó que el bot edita el panel publicado y conserva su identificador. Un segundo intento omite la edición si el contenido coincide.
+- Queda pendiente confirmar la edición del panel en Discord.
