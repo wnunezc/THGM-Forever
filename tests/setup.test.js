@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChannelType, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { DiscordSetup } from '../src/setup.js';
-import { SetupUI, setupPermissions } from '../src/setup-ui.js';
+import { SetupUI } from '../src/setup-ui.js';
+import { Installer, installerPermissions, restrictedVisibility } from '../src/installer.js';
 import { loadHostConfig } from '../src/config.js';
 
 function fixture() {
@@ -11,18 +12,20 @@ function fixture() {
   const botId = '100000000000000002';
   const roles = new Map();
   const channels = new Map();
+  const members = new Map();
   const me = {
     id: botId,
-    permissions: new PermissionsBitField([Permissions.ManageRoles, Permissions.ManageNicknames, Permissions.ManageChannels]),
+    permissions: new PermissionsBitField([Permissions.ManageRoles, Permissions.ManageNicknames, Permissions.ManageChannels, Permissions.ViewChannel]),
     roles: { highest: {} },
   };
   const fetch = map => async id => id ? map.get(id) ?? null : map;
   const guild = {
     id: guildId,
-    members: { me, fetchMe: async () => me },
+    members: { me, fetchMe: async () => me, fetch: async ({ user }) => members.get(user) },
     roles: {
       fetch: fetch(roles),
       botRoleFor: () => null,
+      everyone: { id: guildId, permissions: new PermissionsBitField(Permissions.ViewChannel) },
       async create(data) {
         const role = { id: String(nextId++), name: data.name, permissions: new PermissionsBitField(data.permissions), comparePositionTo: () => -1 };
         roles.set(role.id, role);
@@ -35,9 +38,9 @@ function fixture() {
         const cache = new Map();
         const messages = [];
         const channel = {
-          id: String(nextId++), name: data.name, topic: data.topic, type: ChannelType.GuildText,
+          id: String(nextId++), name: data.name, topic: data.topic, type: data.type ?? ChannelType.GuildText, parentId: data.parent,
           isTextBased: () => true, isSendable: () => true,
-          permissionsFor: user => cache.get(user.id)?.allow,
+          permissionsFor: user => new PermissionsBitField((user.permissions?.bitfield ?? 0n) | (cache.get(user.id)?.allow.bitfield ?? 0n)),
           permissionOverwrites: {
             cache,
             async set(overwrites) {
@@ -52,7 +55,9 @@ function fixture() {
             },
           },
           messages: {
-            async fetch({ before, limit }) {
+            async fetch(options) {
+              if (typeof options === 'string') return messages.find(message => message.id === options);
+              const { before, limit } = options;
               const page = messages.filter(message => !before || BigInt(message.id) < BigInt(before)).slice(-limit).reverse();
               return new Map(page.map(message => [message.id, message]));
             },
@@ -69,7 +74,14 @@ function fixture() {
       },
     },
   };
-  return { guild, me, roles, channels, botId, setup: new DiscordSetup(guild, botId) };
+  function createMember(permissions = installerPermissions) {
+    const cache = new Set();
+    const member = { id: String(nextId++), permissions: new PermissionsBitField(permissions),
+      roles: { cache, add: async id => cache.add(id) } };
+    members.set(member.id, member);
+    return member;
+  }
+  return { guild, me, roles, channels, botId, createMember, setup: new DiscordSetup(guild, botId) };
 }
 
 test('El host puede arrancar con token e ID del servidor', () => {
@@ -175,45 +187,148 @@ test('El asistente requiere Gestionar canales para escribir y conserva canales a
   assert.equal(f.roles.size, 0);
 });
 
-test('Solo el administrador que abrió el plan puede aplicarlo desde Discord', async () => {
-  const resources = { rulesChannel: 'rules', registrationChannel: 'registration' };
-  let applied = 0;
-  let published = false;
-  const wizard = new SetupUI({
-    inspect: async () => ({ fingerprint: 'f', lines: ['plan'] }),
-    apply: async fingerprint => {
-      assert.equal(fingerprint, 'f');
-      applied++;
-      return resources;
-    },
-  }, async (_config, options) => { published = options.publish; });
-  let response;
-  let applyingMessage;
+
+test('El inicio reutiliza el canal y solo autoriza al administrador que inició el asistente', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const other = f.createMember();
+  const player = f.createMember(0n);
+  const existing = await f.guild.channels.create({ name: 'thgm-commands' });
+  await assert.rejects(installer.start(player.id), /Gestionar canales y Gestionar roles/);
+  const { channel, state } = await installer.start(member.id);
+  assert.equal(channel.id, existing.id);
+  assert.ok(member.roles.cache.has(state.installerRole));
+  assert.equal(f.roles.get(state.installerRole).permissions.bitfield, 0n);
+  assert.ok(channel.permissionOverwrites.cache.get(f.guild.id).deny.has(Permissions.ViewChannel));
+  assert.equal((await installer.start(member.id)).state.installerRole, state.installerRole);
+  assert.equal(f.channels.size, 1);
+  assert.equal(f.roles.size, 1);
+  other.roles.cache.add(state.installerRole);
+  await assert.rejects(installer.start(other.id), /reservado al instalador/);
+  await assert.rejects(installer.authorize(channel.id, other.id), /reservado al instalador/);
+  await assert.rejects(installer.authorize('otro-canal', member.id), /thgm-commands/);
+  member.permissions.remove(Permissions.ManageChannels);
+  await assert.rejects(installer.authorize(channel.id, member.id), /Gestionar canales y Gestionar roles/);
+});
+
+test('Instala recursos en inglés y protege solamente los canales autorizados', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const { channel, state } = await installer.start(member.id);
+  const category = await f.guild.channels.create({ name: 'Community', type: ChannelType.GuildCategory });
+  const legacy = await f.guild.roles.create({ name: 'Tartaro', permissions: [] });
+  const existing = await f.guild.channels.create({ name: 'chat', permissionOverwrites: [
+    { id: legacy.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel, Permissions.SendMessages] },
+  ] });
+  const outside = await f.guild.channels.create({ name: 'otro-canal', permissionOverwrites: [
+    { id: legacy.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel] },
+  ] });
+  const placements = { rulesChannel: { parent: category.id }, registrationChannel: { parent: category.id }, storageChannel: { parent: null } };
+  const plan = await installer.prepare(channel, state, member, {
+    language: 'en', installLanguage: 'es', placements, selected: [existing.id],
+  });
+  const config = await installer.apply(channel, state, member, plan);
+  assert.equal(config.language, 'en');
+  assert.equal(config.recruitmentChannel, null);
+  assert.equal(f.channels.get(config.rulesChannel).name, 'rules');
+  assert.equal(f.channels.get(config.registrationChannel).parentId, category.id);
+  assert.equal(f.channels.get(config.storageChannel).name, 'records');
+  assert.equal(f.roles.get(config.accessRole).name, 'Basic Access');
+  assert.equal(f.channels.size, 7);
+  const acl = existing.permissionOverwrites.cache;
+  assert.ok(acl.get(f.guild.id).deny.has(Permissions.ViewChannel));
+  assert.ok(acl.get(config.accessRole).allow.has(Permissions.ViewChannel));
+  assert.ok(acl.get(member.id).allow.has(Permissions.ViewChannel));
+  assert.ok(acl.get(legacy.id).allow.has(Permissions.SendMessages));
+  assert.ok(!acl.get(legacy.id).allow.has(Permissions.ViewChannel));
+  assert.ok(outside.permissionOverwrites.cache.get(legacy.id).allow.has(Permissions.ViewChannel));
+  const choices = await installer.existingChoices(channel, state);
+  assert.ok(channel.id !== config.storageChannel && choices.every(item => !Object.values(state.channels).includes(item.id)));
+  assert.deepEqual(await new Installer(f.guild, f.botId).load(), config);
+});
+
+test('Guarda todo el plan en el canal de comandos aunque supere un mensaje', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const { channel, state } = await installer.start(f.createMember().id);
+  state.choices = Array.from({ length: 300 }, (_, index) => String(100000000000000000n + BigInt(index)));
+  await installer.save(channel, state);
+  assert.deepEqual(await installer.read(channel), state);
+});
+
+test('Reanuda la instalación nueva después de una respuesta perdida al crear un rol', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const { channel, state } = await installer.start(member.id);
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const plan = await installer.prepare(channel, state, member, { language: 'es', installLanguage: 'en', placements, selected: [] });
+  const create = f.guild.roles.create;
+  f.guild.roles.create = async data => {
+    await create(data);
+    throw new Error('Respuesta perdida');
+  };
+  await assert.rejects(installer.apply(channel, state, member, plan), /Respuesta perdida/);
+  f.guild.roles.create = create;
+  const resumed = new Installer(f.guild, f.botId);
+  const saved = await resumed.authorize(channel.id, member.id);
+  const resources = await resumed.apply(saved.channel, saved.state, saved.member, saved.state.pendingPlan);
+  assert.equal(f.roles.size, 5);
+  assert.equal(f.channels.size, 4);
+  assert.equal(f.roles.get(resources.rulesRole).name, 'Aceptar Reglas');
+});
+
+test('El asistente pide el idioma y la ubicación de cada canal por separado', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const { channel } = await installer.start(member.id);
+  let activated;
+  const wizard = new SetupUI(installer, async (resources, options) => { activated = { resources, options }; });
+  let reply;
   const interaction = {
-    id: 'preview', user: { id: 'admin' },
-    memberPermissions: new PermissionsBitField(setupPermissions),
+    id: '123', channelId: channel.id, commandName: 'thgm-configurar', user: { id: member.id },
     isChatInputCommand: () => true,
-    deferReply: async () => {},
-    editReply: async payload => { response = payload; },
+    async deferReply() { this.deferred = true; },
+    async editReply(payload) { reply = payload; },
   };
   await wizard.handle(interaction);
-  assert.equal(applied, 0);
-  const confirm = {
-    ...interaction,
-    customId: response.components[0].toJSON().components[0].custom_id,
-    isChatInputCommand: () => false, isButton: () => true,
-    async update(payload) {
-      this.replied = true;
-      applyingMessage = payload;
-    },
+  assert.match(reply.content, /Setup language/);
+  const click = async action => {
+    const selected = reply.components.flatMap(row => row.toJSON().components).find(component => component.custom_id?.includes(':' + action + ':'));
+    assert.ok(selected, action);
+    await wizard.handle({ ...interaction, customId: selected.custom_id,
+      isChatInputCommand: () => false, isButton: () => true,
+      async deferUpdate() { this.deferred = true; },
+    });
   };
-  await assert.rejects(wizard.handle({ ...confirm, user: { id: 'otro-admin' } }), /plan nuevo/);
-  await assert.rejects(wizard.handle({ ...confirm, memberPermissions: new PermissionsBitField() }), /Necesitas/);
-  await wizard.handle(confirm);
-  assert.match(applyingMessage.content, /Aplicando el plan/);
-  assert.deepEqual(applyingMessage.components, []);
-  assert.match(response.content, /THGM Forever está activo/);
-  assert.equal(applied, 1);
-  assert.equal(published, true);
-  await assert.rejects(wizard.handle(confirm), /plan nuevo/);
+  await click('es');
+  assert.match(reply.content, /Idioma de funcionamiento/);
+  await click('en');
+  assert.match(reply.content, /Ubicación de `#rules`/);
+  await click('base');
+  assert.match(reply.content, /Ubicación de `#registration`/);
+  await click('base');
+  assert.match(reply.content, /Ubicación de `#records`/);
+  await click('base');
+  assert.match(reply.content, /canales existentes/);
+  await click('review');
+  assert.match(reply.content, /Basic Access/);
+  assert.equal(f.channels.size, 1);
+  await click('confirm');
+  assert.match(reply.content, /THGM Forever está activo/);
+  assert.equal(activated.resources.language, 'en');
+  assert.equal(activated.options.publish, true);
+  assert.equal(f.channels.size, 4);
+});
+
+test('La protección modifica solo el bit de visibilidad para roles existentes', () => {
+  const f = fixture();
+  const allow = Permissions.ViewChannel | Permissions.AttachFiles;
+  const deny = Permissions.MentionEveryone;
+  const channel = { permissionOverwrites: { cache: new Map([['existing', { id: 'existing', type: OverwriteType.Role, allow, deny }]]) } };
+  const result = restrictedVisibility(channel, f.guild.id, new Map());
+  assert.deepEqual(result.find(entry => entry.id === 'existing'), { id: 'existing', type: OverwriteType.Role, allow: Permissions.AttachFiles, deny });
 });

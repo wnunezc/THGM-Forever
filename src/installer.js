@@ -1,0 +1,339 @@
+import { ChannelType, OverwriteType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
+import { DiscordAdapter, botChannelPermissions } from './discord-adapter.js';
+import { botMessages } from './discord-history.js';
+import { UserError } from './domain.js';
+
+export const installerPermissions = P.ManageChannels | P.ManageRoles;
+export const commandsName = 'thgm-commands';
+export const installerRoleName = 'thgm-installer-user';
+const statePrefix = 'THGM-CONFIG/1\n';
+const partPrefix = 'THGM-CONFIG-PART/1\n';
+const reason = 'THGM Forever: instalación autorizada';
+export const channelKeys = ['rulesChannel', 'registrationChannel', 'storageChannel'];
+export const resourceNames = {
+  es: {
+    rulesChannel: 'normas', registrationChannel: 'inscripcion', storageChannel: 'registros',
+    rulesRole: 'Aceptar Reglas', registeredRole: 'Personaje Registrado', accessRole: 'Acceso básico', recruitersAccessRole: 'Reclutadores',
+  },
+  en: {
+    rulesChannel: 'rules', registrationChannel: 'registration', storageChannel: 'records',
+    rulesRole: 'Rules Accepted', registeredRole: 'Character Registered', accessRole: 'Basic Access', recruitersAccessRole: 'Recruiters',
+  },
+};
+const roleKeys = ['rulesRole', 'registeredRole', 'accessRole', 'recruitersAccessRole'];
+const eligible = new Set([ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildMedia, ChannelType.GuildStageVoice]);
+
+function installerChannelPermissions(me) {
+  return P.ViewChannel | P.SendMessages | P.ReadMessageHistory
+    | (me.permissions.has(P.UseApplicationCommands) ? P.UseApplicationCommands : 0n);
+}
+
+function bits(value) {
+  return PermissionsBitField.resolve(value ?? []);
+}
+
+export function restrictedVisibility(channel, guildId, viewers) {
+  const entries = new Map([...channel.permissionOverwrites.cache.values()]
+    .map(({ id, type, allow, deny }) => [id, { id, type, allow: bits(allow), deny: bits(deny) }]));
+  for (const entry of entries.values()) {
+    if (!viewers.has(entry.id)) entry.allow &= ~P.ViewChannel;
+  }
+  entries.set(guildId, {
+    id: guildId, type: OverwriteType.Role, allow: (entries.get(guildId)?.allow ?? 0n) & ~P.ViewChannel,
+    deny: (entries.get(guildId)?.deny ?? 0n) | P.ViewChannel,
+  });
+  for (const [id, type] of viewers) {
+    const entry = entries.get(id) ?? { id, type, allow: 0n, deny: 0n };
+    entries.set(id, { ...entry, allow: entry.allow | P.ViewChannel, deny: entry.deny & ~P.ViewChannel });
+  }
+  return [...entries.values()];
+}
+
+function signature(entries) {
+  return [...entries].filter(entry => bits(entry.allow) || bits(entry.deny))
+    .map(({ id, type, allow, deny }) => `${id}:${type}:${bits(allow)}:${bits(deny)}`).sort().join('|');
+}
+
+export class Installer {
+  constructor(guild, botId) {
+    this.guild = guild;
+    this.botId = botId;
+    this.adapter = new DiscordAdapter(guild, {});
+  }
+
+  async actor(userId) {
+    const member = await this.adapter.member(userId);
+    if (!member || member.user?.bot || !member.permissions.has(installerPermissions)) {
+      throw new UserError('Necesitas Gestionar canales y Gestionar roles.');
+    }
+    return member;
+  }
+
+  async bot() {
+    const me = await this.guild.members.fetchMe({ force: true });
+    if (me.permissions.has(P.Administrator)) throw new UserError('Retira el permiso Administrador del bot.');
+    if (!me.permissions.has([installerPermissions, P.ManageNicknames])) {
+      throw new UserError('El bot necesita Gestionar canales, Gestionar roles y Gestionar apodos.');
+    }
+    return me;
+  }
+
+  async commands() {
+    const matches = [...(await this.guild.channels.fetch()).values()].filter(channel => channel?.name === commandsName);
+    if (matches.length > 1 || (matches[0] && matches[0].type !== ChannelType.GuildText)) {
+      throw new UserError('Debe existir un único canal de texto llamado thgm-commands.');
+    }
+    return matches[0] ?? null;
+  }
+
+  async read(channel) {
+    if (!channel) return null;
+    for await (const message of botMessages(channel, this.botId, statePrefix)) {
+      const data = JSON.parse(message.content.slice(statePrefix.length));
+      if (!data.parts) return data;
+      const parts = [];
+      for (const id of data.parts) {
+        const part = await channel.messages.fetch(id);
+        if (part.author.id !== this.botId || !part.content.startsWith(partPrefix)) {
+          throw new UserError('La configuración guardada está incompleta.');
+        }
+        parts.push(part.content.slice(partPrefix.length));
+      }
+      return JSON.parse(parts.join(''));
+    }
+    return null;
+  }
+
+  async save(channel, state) {
+    let text = JSON.stringify(state);
+    const send = content => channel.send({ content, allowedMentions: { parse: [] } });
+    if (text.length > 1800) {
+      const parts = [];
+      for (let first = 0; first < text.length; first += 1600) {
+        parts.push((await send(partPrefix + text.slice(first, first + 1600))).id);
+      }
+      text = JSON.stringify({ parts });
+    }
+    await send(statePrefix + text);
+  }
+
+  async makePrivate(channel, installerId, me) {
+    const viewers = new Map([[this.botId, OverwriteType.Member], [installerId, OverwriteType.Member]]);
+    const entries = restrictedVisibility(channel, this.guild.id, viewers);
+    for (const entry of entries) {
+      if (entry.id !== this.botId && entry.id !== installerId) continue;
+      const required = entry.id === this.botId ? bits(botChannelPermissions) : installerChannelPermissions(me);
+      entry.allow |= required;
+      entry.deny &= ~required;
+    }
+    if (signature(entries) !== signature(channel.permissionOverwrites.cache.values())) {
+      await channel.permissionOverwrites.set(entries, reason);
+    }
+  }
+
+  async requirePrivate(channel, installerId) {
+    const fresh = await this.adapter.privateChannel(channel.id);
+    const allowed = new Set([this.botId, installerId]);
+    const exposed = [...fresh.permissionOverwrites.cache.values()].some(entry =>
+      entry.allow.has(P.ViewChannel, false) && (entry.type !== OverwriteType.Member || !allowed.has(entry.id)));
+    if (exposed) throw new UserError('El canal thgm-commands concedió acceso a otra persona o rol. Ejecuta /thgm-start para protegerlo de nuevo.');
+    return fresh;
+  }
+
+  async start(userId) {
+    const member = await this.actor(userId);
+    const me = await this.bot();
+    let channel = await this.commands();
+    const marker = `THGM-INSTALLER/1 ${this.botId}/${userId}`;
+    const current = await this.read(channel);
+    const ownerPrefix = `THGM-INSTALLER/1 ${this.botId}/`;
+    const earlierInstaller = channel?.topic?.startsWith(ownerPrefix) ? channel.topic.slice(ownerPrefix.length) : null;
+    const state = current ?? { installerId: earlierInstaller ?? userId, installerRole: null };
+    if (state.installerId !== userId) throw new UserError('El asistente está reservado al instalador que lo inició.');
+    if (!channel) {
+      channel = await this.guild.channels.create({
+        name: commandsName, type: ChannelType.GuildText, topic: marker, reason,
+        permissionOverwrites: [
+          { id: this.guild.id, type: OverwriteType.Role, deny: [P.ViewChannel] },
+          { id: this.botId, type: OverwriteType.Member, allow: botChannelPermissions },
+          { id: userId, type: OverwriteType.Member, allow: installerChannelPermissions(me) },
+        ],
+      });
+    } else {
+      await this.makePrivate(channel, userId, me);
+    }
+    const privateChannel = await this.requirePrivate(channel, userId);
+    if (!current) await this.save(privateChannel, state);
+    if (!state.installerRole) {
+      const candidates = [...(await this.guild.roles.fetch()).values()].filter(role => role.name === installerRoleName);
+      if (candidates.length > 1) throw new UserError('Hay más de un rol thgm-installer-user.');
+      const role = candidates[0] ?? await this.guild.roles.create({ name: installerRoleName, permissions: [], reason });
+      await this.adapter.validateRole(role.id);
+      if (role.permissions.bitfield !== 0n) throw new UserError('El rol thgm-installer-user debe estar sin permisos generales.');
+      state.installerRole = role.id;
+      await this.save(privateChannel, state);
+    }
+    await this.adapter.grantRole(member, state.installerRole, reason);
+    return { channel: privateChannel, state };
+  }
+
+  async authorize(channelId, userId) {
+    const channel = await this.commands();
+    if (!channel || channel.id !== channelId) throw new UserError('Ejecuta /thgm-start y continúa en #thgm-commands.');
+    const state = await this.read(channel);
+    const member = await this.actor(userId);
+    if (!state || state.installerId !== userId || !member.roles.cache.has(state.installerRole)) {
+      throw new UserError('Este comando está reservado al instalador autorizado.');
+    }
+    return { channel: await this.requirePrivate(channel, userId), state, member };
+  }
+
+  resources(channel, state) {
+    if (!state?.ready) return null;
+    return { ...state.channels, ...state.roles, commandsChannel: channel.id, installerId: state.installerId,
+      language: state.language, recruitmentChannel: null, recruiterRole: null };
+  }
+
+  async load() {
+    const channel = await this.commands();
+    const state = await this.read(channel);
+    if (!state?.ready) return null;
+    await this.requirePrivate(channel, state.installerId);
+    return this.resources(channel, state);
+  }
+
+  async existingChoices(channel, state, existingRules = null) {
+    const channels = await this.guild.channels.fetch();
+    const names = new Map([...channels.values()].filter(Boolean).map(item => [item.id, item.name]));
+    const excluded = new Set([channel.id, existingRules, ...Object.values(state.channels ?? {})]);
+    return [...channels.values()]
+      .filter(item => item && eligible.has(item.type) && !excluded.has(item.id))
+      .map(item => ({ id: item.id, label: item.parentId ? `${names.get(item.parentId) ?? '—'} / ${item.name}` : item.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  async target(id, member, me) {
+    const target = await this.guild.channels.fetch(id, { force: true });
+    if (!target || !eligible.has(target.type) || !target.permissionsFor(member)?.has(installerPermissions) ||
+        !target.permissionsFor(me)?.has([installerPermissions, P.ViewChannel])) {
+      throw new UserError(`Faltan permisos para proteger el canal ${id}.`);
+    }
+    return target;
+  }
+
+  async prepare(channel, state, member, choices) {
+    const me = await this.bot();
+    const language = state.language ?? choices.language;
+    if (!Object.hasOwn(resourceNames, language)) throw new UserError('Selecciona un idioma de funcionamiento.');
+    const placements = state.ready ? state.placements : choices.placements;
+    const rules = placements.rulesChannel?.existing;
+    const eligibleIds = new Set((await this.existingChoices(channel, state, rules)).map(item => item.id));
+    const selected = [...new Set(choices.selected)].filter(id => !(state.protected ?? []).includes(id));
+    if (selected.some(id => !eligibleIds.has(id))) throw new UserError('Un canal seleccionado ya no está disponible.');
+    const targets = {};
+    for (const id of selected) {
+      const target = await this.target(id, member, me);
+      targets[id] = signature(target.permissionOverwrites.cache.values());
+    }
+    const channels = await this.guild.channels.fetch();
+    for (const key of channelKeys) {
+      const choice = placements[key];
+      if (!choice) throw new UserError('Elige la ubicación de todos los canales.');
+      if (choice.parent && channels.get(choice.parent)?.type !== ChannelType.GuildCategory) {
+        throw new UserError('Una categoría elegida ya no está disponible.');
+      }
+    }
+    if (rules) {
+      const existing = channels.get(rules);
+      if (existing?.type !== ChannelType.GuildText || !existing.permissionsFor(this.guild.roles.everyone, false)?.has(P.ViewChannel) ||
+          !existing.permissionsFor(me)?.has(botChannelPermissions)) {
+        throw new UserError('El canal de reglas existente debe ser visible para nuevos miembros y estar disponible para el bot.');
+      }
+    }
+    return { language, installLanguage: choices.installLanguage, placements, targets };
+  }
+
+  async apply(channel, state, member, plan) {
+    const me = await this.bot();
+    const oldPlan = state.pendingPlan;
+    if (!oldPlan) {
+      for (const [id, expected] of Object.entries(plan.targets)) {
+        const target = await this.target(id, member, me);
+        if (signature(target.permissionOverwrites.cache.values()) !== expected) {
+          throw new UserError('Cambió un canal seleccionado. Vuelve a revisar el plan.');
+        }
+      }
+      state.pendingPlan = plan;
+      state.roles ??= {};
+      state.channels ??= {};
+      await this.save(channel, state);
+    }
+    const config = state.pendingPlan;
+    if (!state.ready) await this.provision(channel, state, config);
+    for (const [id, expected] of Object.entries(config.targets)) {
+      const target = await this.target(id, member, me);
+      const entries = restrictedVisibility(target, this.guild.id, new Map([
+        [this.botId, OverwriteType.Member], [state.installerId, OverwriteType.Member],
+        [state.roles.accessRole, OverwriteType.Role],
+      ]));
+      const actual = signature(target.permissionOverwrites.cache.values());
+      if (signature(entries) === actual) continue;
+      if (actual !== expected) throw new UserError('Cambió un canal seleccionado. Revisa su configuración antes de reanudar.');
+      await target.permissionOverwrites.set(entries, reason);
+    }
+    Object.assign(state, {
+      ready: true, language: config.language, installLanguage: config.installLanguage, placements: config.placements,
+      protected: [...new Set([...(state.protected ?? []), ...Object.keys(config.targets)])], pendingPlan: null,
+    });
+    await this.save(channel, state);
+    return this.resources(channel, state);
+  }
+
+  async provision(channel, state, config) {
+    const names = resourceNames[config.language];
+    for (const key of roleKeys) {
+      if (state.roles[key]) continue;
+      const roles = await this.guild.roles.fetch();
+      const named = [...roles.values()].filter(role => role.name === names[key]);
+      if (!state.pendingRole) {
+        state.pendingRole = { key, before: named.map(role => role.id) };
+        await this.save(channel, state);
+      }
+      const created = named.filter(role => !state.pendingRole.before.includes(role.id) && role.permissions.bitfield === 0n);
+      if (state.pendingRole.key !== key || created.length > 1) throw new UserError('La creación anterior del rol requiere revisión.');
+      const role = created[0] ?? await this.guild.roles.create({ name: names[key], permissions: [], reason });
+      await this.adapter.validateRole(role.id);
+      state.roles[key] = role.id;
+      state.pendingRole = null;
+      await this.save(channel, state);
+    }
+    for (const key of channelKeys) {
+      if (state.channels[key]) continue;
+      const choice = config.placements[key];
+      const marker = `THGM-CHANNEL/2 ${this.botId}/${key}`;
+      const channels = await this.guild.channels.fetch();
+      const recovered = [...channels.values()].filter(item => item?.topic === marker);
+      if (recovered.length > 1) throw new UserError('Hay varios canales gestionados con la misma identidad.');
+      const result = choice.existing ? channels.get(choice.existing) : recovered[0] ?? await this.guild.channels.create({
+        name: names[key], type: ChannelType.GuildText, parent: choice.parent ?? null,
+        topic: marker, reason, permissionOverwrites: this.channelPermissions(key, state.roles),
+      });
+      if (!result || result.type !== ChannelType.GuildText) throw new UserError('El canal elegido ya no está disponible.');
+      state.channels[key] = result.id;
+      await this.save(channel, state);
+    }
+    await new DiscordAdapter(this.guild, { ...state.channels, ...state.roles }).validate();
+  }
+
+  channelPermissions(key, roles) {
+    const everyone = { id: this.guild.id, type: OverwriteType.Role };
+    const bot = { id: this.botId, type: OverwriteType.Member, allow: botChannelPermissions };
+    const read = [P.ViewChannel, P.ReadMessageHistory];
+    if (key === 'rulesChannel') return [{ ...everyone, allow: read, deny: [P.SendMessages] }, bot];
+    if (key === 'registrationChannel') return [
+      { ...everyone, deny: [P.ViewChannel, P.SendMessages] }, bot,
+      { id: roles.rulesRole, type: OverwriteType.Role, allow: read },
+    ];
+    return [{ ...everyone, deny: [P.ViewChannel] }, bot];
+  }
+}

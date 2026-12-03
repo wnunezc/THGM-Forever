@@ -6,16 +6,33 @@ import { DiscordAdapter } from './discord-adapter.js';
 import { RegistrationUI } from './ui.js';
 import { UserError } from './domain.js';
 import { DiscordSetup } from './setup.js';
-import { SetupUI, setupPermissions } from './setup-ui.js';
+import { Installer, installerPermissions } from './installer.js';
+import { SetupUI } from './setup-ui.js';
+import { userMessage } from './i18n.js';
 
 const { resources: legacyResources, ...hostConfig } = loadHostConfig();
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-const setupCommand = new SlashCommandBuilder().setName('thgm-configurar')
-  .setDescription('Revisar el servidor e instalar los recursos de THGM Forever')
-  .setDefaultMemberPermissions(setupPermissions);
-let guild, setupUI, runtime, timer;
+const setupCommands = [
+  new SlashCommandBuilder().setName('thgm-start').setDescription('Iniciar instalación / Start setup'),
+  new SlashCommandBuilder().setName('thgm-configurar').setDescription('Configurar el servidor / Configure server'),
+].map(command => command.setDefaultMemberPermissions(installerPermissions));
+let guild, installer, setupUI, runtime, timer;
 let activation = Promise.resolve();
-const commands=[new SlashCommandBuilder().setName('thgm-panel').setDescription('Publicar o actualizar los paneles de reglas e inscripción').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),new SlashCommandBuilder().setName('thgm-sync').setDescription('Reconciliar roles y apodo de un miembro').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addUserOption(o=>o.setName('usuario').setDescription('Miembro que se desea sincronizar').setRequired(true))];
+const commandNames = ['thgm-panel', 'thgm-sync'];
+
+function registrationCommands(config) {
+  const english = config.language === 'en';
+  return [
+    new SlashCommandBuilder().setName('thgm-panel')
+      .setDefaultMemberPermissions(config.commandsChannel ? installerPermissions : PermissionFlagsBits.ManageGuild)
+      .setDescription(english ? 'Publish or update the rules and registration panels' : 'Publicar o actualizar los paneles de reglas e inscripción'),
+    new SlashCommandBuilder().setName('thgm-sync')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+      .setDescription(english ? 'Synchronize a member’s roles and nickname' : 'Reconciliar roles y apodo de un miembro')
+      .addUserOption(option => option.setName(english ? 'user' : 'usuario')
+        .setDescription(english ? 'Member to synchronize' : 'Miembro que se desea sincronizar').setRequired(true)),
+  ];
+}
 
 function activate(resources, options) {
   const next = activation.then(() => activateRegistration(resources, options));
@@ -27,21 +44,26 @@ async function activateRegistration(resources, { publish = false } = {}) {
   const config = { ...hostConfig, ...resources };
   const adapter = new DiscordAdapter(guild, config);
   await adapter.validate();
-  if (runtime) {
-    if (runtime.config.storageChannel !== resources.storageChannel) throw new UserError('El canal de registros activo cambió. Conserva el historial para recuperarlo.');
+  if (runtime && runtime.config.storageChannel === resources.storageChannel && runtime.config.commandsChannel === resources.commandsChannel) {
     Object.assign(runtime.config, resources);
   } else {
-    const repo = new DiscordRepository(() => adapter.storageChannel(), client.user.id);
+    const getCommands = config.commandsChannel
+      ? async () => installer.requirePrivate({ id: config.commandsChannel }, config.installerId)
+      : null;
+    const repo = new DiscordRepository(() => adapter.storageChannel(), client.user.id, getCommands);
     try {
       await repo.restore();
-      for (const command of commands) await guild.commands.create(command.toJSON());
+      for (const command of registrationCommands(config)) await guild.commands.create(command.toJSON());
     } catch (error) {
       repo.close();
       throw error;
     }
     const service = new RegistrationService(config, repo, adapter, { status: async () => 'Verificación manual por reclutadores' });
     const ui = new RegistrationUI(config, repo, service, adapter);
+    const previousRepo = runtime?.repo;
+    clearInterval(timer);
     runtime = { config, repo, service, adapter, ui };
+    if (previousRepo) void previousRepo.tail.then(() => previousRepo.close());
     for (const { user } of repo.knownUsers(config.guildId)) repo.queue(config.guildId, user);
     timer = setInterval(() => {
       ui.sweep();
@@ -58,12 +80,12 @@ async function activateRegistration(resources, { publish = false } = {}) {
 client.once(Events.ClientReady, async () => {
   try {
     guild = await client.guilds.fetch(hostConfig.guildId);
-    const setup = new DiscordSetup(guild, client.user.id);
-    setupUI = new SetupUI(setup, activate, legacyResources);
-    await guild.commands.create(setupCommand.toJSON());
-    console.log(`THGM Forever conectado a ${guild.name} | /thgm-configurar disponible`);
+    installer = new Installer(guild, client.user.id);
+    setupUI = new SetupUI(installer, activate);
+    for (const command of setupCommands) await guild.commands.create(command.toJSON());
+    console.log(`THGM Forever conectado a ${guild.name} | /thgm-start disponible`);
     try {
-      const resources = legacyResources ?? await setup.load();
+      const resources = await installer.load() ?? legacyResources ?? await new DiscordSetup(guild, client.user.id).load();
       if (resources) await activate(resources);
     } catch (error) {
       console.error('Configuración pendiente. Revisa /thgm-configurar:', error.message);
@@ -78,9 +100,10 @@ client.once(Events.ClientReady, async () => {
 client.on(Events.InteractionCreate, async interaction => {
   if (interaction.guildId !== hostConfig.guildId) return;
   const command = interaction.isChatInputCommand();
-  const isSetup = command ? setupCommand.name === interaction.commandName : interaction.customId?.startsWith('thgm:setup:');
+  const isSetup = command ? setupCommands.some(builder => builder.name === interaction.commandName)
+    : interaction.customId?.startsWith('thgm:setup:');
   const ours = command
-    ? commands.some(builder => builder.name === interaction.commandName)
+    ? commandNames.includes(interaction.commandName)
     : interaction.customId?.startsWith('thgm:');
   if (!ours && !isSetup) return;
 
@@ -89,23 +112,25 @@ client.on(Events.InteractionCreate, async interaction => {
     if (!runtime) throw new UserError('Un administrador debe completar /thgm-configurar.');
     const { config, adapter, ui, service, repo } = runtime;
     if (!command) return await ui.handle(interaction);
-    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (interaction.commandName === 'thgm-panel' && config.commandsChannel) {
+      await installer.authorize(interaction.channelId, interaction.user.id);
+    } else if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
       throw new UserError('Este comando requiere Gestionar servidor.');
     }
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (interaction.commandName === 'thgm-panel') {
       await adapter.validate();
       await ui.publish('rules');
       await ui.publish('registration');
-      return await interaction.editReply('✅ Paneles publicados o actualizados.');
+      return await interaction.editReply(ui.t('✅ Paneles publicados o actualizados.', '✅ Panels published or updated.'));
     }
-    const user = interaction.options.getUser('usuario', true);
+    const user = interaction.options.getUser('usuario') ?? interaction.options.getUser('user', true);
     repo.queue(config.guildId, user.id);
     await service.locked(user.id, () => service.reconcile(user.id));
-    return await interaction.editReply('✅ Roles y apodo reconciliados.');
+    return await interaction.editReply(ui.t('✅ Roles y apodo reconciliados.', '✅ Roles and nickname reconciled.'));
   } catch (error) {
     if (!(error instanceof UserError)) console.error('Interacción:', error.message);
-    const message = error instanceof UserError ? error.message : 'Ocurrió un error. Consulta a un administrador si persiste.';
+    const message = userMessage(isSetup ? setupUI?.session?.installLanguage : runtime?.config.language, error);
     const response = { content: `⚠️ ${message}`, flags: MessageFlags.Ephemeral };
     const deferredReply = command || ['thgm:start', 'thgm:accept'].includes(interaction.customId);
     try {

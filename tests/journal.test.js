@@ -23,3 +23,22 @@ test('La validación previa del canal permite reintentar sin perder secuencia', 
   await repo.accept('g', 'u', 'Base');
   assert.equal(repo.sequence, 1);
 });
+
+test('La pasarela separa las fichas del historial administrativo y restaura ambos', async t => {
+  const storage = channel();
+  const commands = channel();
+  const initial = new DiscordRepository(() => storage, 'bot', () => commands);
+  t.after(() => initial.close());
+  await initial.accept('g', 'u', 'Jugador');
+  await initial.add('g', 'u', 'Jugador', d);
+  await initial.savePanel('g', 'rules', '123');
+  assert.deepEqual(storage.rows.map(message => JSON.parse(message.content.split('\n')[1]).op), ['add']);
+  assert.deepEqual(commands.rows.map(message => JSON.parse(message.content.split('\n')[1]).op), ['accept', 'panel']);
+
+  const restored = new DiscordRepository(() => storage, 'bot', () => commands);
+  t.after(() => restored.close());
+  await restored.restore();
+  assert.equal(restored.list('g', 'u')[0].name, 'Guld Anm');
+  assert.ok(restored.member('g', 'u').accepted_at);
+  assert.equal(restored.panel('g', 'rules'), '123');
+});

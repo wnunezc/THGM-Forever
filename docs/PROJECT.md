@@ -10,7 +10,7 @@ Proyecto Node.js 22.13+ con discord.js 14.28.1. El dominio, los servicios, la pe
 
 | Requisito | Estado |
 |---|---|
-| Instalación guiada desde Discord | Implementada y simulada. Revisión, confirmación, creación de recursos y reanudación. Pendiente de prueba real. |
+| Instalación guiada desde Discord | La versión anterior se observó en el laboratorio. El rediseño con `/thgm-start`, idiomas, ubicaciones y protección por selección queda pendiente de aceptación en Discord. |
 | Panel de normas / aceptación | Implementado, UI real pendiente |
 | Etiqueta Aceptar Reglas | Implementado y simulado |
 | Wizard privado raza/clase/función/profesiones | Implementado, catálogo provisional, UI real pendiente |
@@ -18,12 +18,12 @@ Proyecto Node.js 22.13+ con discord.js 14.28.1. El dominio, los servicios, la pe
 | Apodo Discord actual (Personaje) | Implementado y simulado |
 | Etiqueta Personaje Registrado | Implementado y simulado |
 | AND mediante rol técnico de acceso | Implementado y simulado. El asistente configura los permisos de los canales gestionados. |
-| Aviso a reclutadores | Implementado y simulado |
+| Aviso a reclutadores | Disponible en instalaciones anteriores con un canal de avisos configurado |
 | Personajes secundarios y principal | Implementado y simulado |
 | Duplicados | Implementado, incluida concurrencia simulada |
 | Persistencia en Discord y recuperación | Implementado y simulado con historial falso |
 | Verificación WoW automática | Excluida: requiere otra fuente externa |
-| Operación con un host independiente | El proceso admite Node.js y Docker. Despliegue permanente pendiente. |
+| Operación con un host independiente | Probada en Northflank con el servidor de laboratorio. |
 
 ## Arquitectura
 
@@ -48,7 +48,8 @@ flowchart TD
 - `src/discord-history.js`: paginación compartida de mensajes del bot en Discord.
 - `src/service.js`: casos de uso, dependencias inyectadas, bloqueos por miembro, reconciliación y avisos.
 - `src/discord-adapter.js`: operaciones Discord y permisos.
-- `src/setup.js`: inventario, plan y aprovisionamiento de los recursos gestionados de Discord.
+- `src/installer.js`: autorización del instalador, configuración persistente y aprovisionamiento confirmado.
+- `src/setup.js`: compatibilidad con instalaciones anteriores a `/thgm-start`.
 - `src/setup-ui.js`: previsualización y confirmación efímeras del administrador.
 - `src/ui.js`: paneles y wizard efímero, sesiones temporales.
 - `catalog.json`: catálogo provisional editable.
@@ -56,7 +57,9 @@ flowchart TD
 
 ## Modelo de persistencia
 
-El asistente marca los temas de sus canales con `THGM-SETUP/1` y la identidad del bot. Guarda los roles, la confirmación de la instalación y el intento pendiente de crear un rol en mensajes propios con prefijo `THGM-SETUP/1` en `#thgm-registros`. Recupera el mensaje más reciente mediante la lectura paginada. Si todavía no hay uno, admite el estado de una instalación anterior que se guardó en el tema. Los cambios de canales y roles requieren una confirmación sobre una revisión vigente del servidor. Los nombres coincidentes de recursos ajenos bloquean el plan.
+El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-commands`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela nueva guarda aceptación de reglas y referencias de paneles en `THGM-OPERATIONS/1` en ese mismo canal. Las fichas de personajes se guardan en su canal privado con `THGM-JOURNAL/1`.
+
+Las instalaciones anteriores conservan el formato y la ubicación original de sus mensajes. La protección de canales existentes requiere revisar y confirmar una selección explícita. La modificación abarca el permiso Ver canal en los canales elegidos y preserva los demás bits. Los miembros habituales de las pasarelas anteriores vuelven a completar el ingreso para recibir los roles nuevos.
 
 Eventos versionados en mensajes del canal privado: accept, add, main, reported, panel. Número de secuencia monotónico. El bot espera confirmación del envío antes de aplicar la mutación al índice RAM. Si falla envío o proyección, bloquea mutaciones hasta reinicio. Durante replay verifica secuencia; solo procesa mensajes propios con prefijo. Se guardan timestamps de aceptación/registro/reporte. La cola de reconciliación se recompone de usuarios conocidos; las notificaciones pendientes se reconstruyen de registros y eventos reported. Unicidad por guild y nombre normalizado; principal único por usuario. No se guardan credenciales ni archivos de datos en Discord. No se requiere proveedor externo de almacenamiento. SQLite en memoria es solo una dependencia integrada de Node. No hay transacciones distribuidas con Discord; una respuesta ambigua requiere revisar/reiniciar, y pueden duplicarse avisos o paneles si cae entre envío y registro de confirmación. Un journal eliminado total o parcialmente al final puede no ser detectable. La eliminación de registros a petición y la recuperación avanzada quedan pendientes; no usar en producción hasta establecer política de retención y privacidad.
 
@@ -65,7 +68,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 1. Leer reglas y pulsar aceptar. Bot asigna etiqueta, habilita inscripción mediante permisos ya configurados.
 2. Registrar personaje: raza → clase → función → profesiones opcionales → modal de nombre/apellido → vista previa → confirmar.
 3. Guardar evento en Discord antes de aplicar roles; asignar etiqueta registrada y rol técnico cuando hay ambas condiciones; modificar apodo del principal.
-4. Publicar aviso privado a reclutadores, con identificación del usuario y del registro; si falla, reintentar.
+4. En una instalación anterior con canal de avisos configurado, publicar el aviso a reclutadores y reintentar si falla.
 5. Reclutadores realizan validación en juego manual. No se asigna rango de miembro del juego.
 6. Ver personajes, elegir principal; al reiniciar se reconstruyen desde Discord.
 
@@ -73,17 +76,17 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 
 | Caso | Acción | Esperado |
 |---|---|---|
-| A01 | Añadir la aplicación, iniciar con token e ID del servidor y confirmar `/thgm-configurar` | Crea 5 canales y 4 roles, publica 2 paneles. Una segunda ejecución y un reinicio conservan los recursos. |
+| A01 | Ejecutar `/thgm-start` y confirmar `/thgm-configurar` dentro de `#thgm-commands` | Orden correcto, autorización del instalador, hasta 4 canales y 5 roles incluidos los del instalador, 2 paneles e idioma elegido. Una segunda ejecución y un reinicio conservan los recursos. |
 | A02 | Cuenta normal sin roles | Solo normas/públicos previstos |
 | A03 | Aceptar | Etiqueta y acceso inscripción, básicos ocultos |
 | A04 | Orco/Brujo/DPS y nombre de dos partes | Menús/confirmación privados y correctos |
-| A05 | Confirmar | Apodo, ambas etiquetas, acceso básico, aviso con ID |
+| A05 | Confirmar | Apodo, ambas etiquetas y acceso al canal seleccionado. Los avisos solo se prueban en instalaciones anteriores que tengan canal configurado. |
 | A06 | Registrar mismo nombre otra cuenta | Rechazo sin segundo registro |
-| A07 | Registrar secundario | Aviso nuevo; apodo sin cambios |
+| A07 | Registrar secundario | Ficha nueva; apodo sin cambios |
 | A08 | Elegir principal | Apodo actualizado sin sufijo acumulado |
 | A09 | Retirar Aceptar Reglas | Revocar acceso técnico |
 | A10 | Reiniciar | Personajes/paneles conservados; avisos marcados no repetidos |
-| A11 | Bloquear aviso, restaurar permiso | Aviso pendiente se reintenta |
+| A11 | Bloquear aviso en una instalación anterior, restaurar permiso | Aviso pendiente se reintenta |
 | A12 | Registrar desde propietario | Error de apodo por jerarquía, registro conservado |
 | A13 | Denegar escritura al journal | No confirmar un registro nuevo. Revisa el historial antes de restaurar permisos y reinicia si el bot indica una escritura incierta |
 | A14 | Cambiar nombre durante formulario | Exige actualizar vista previa |

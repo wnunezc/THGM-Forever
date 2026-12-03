@@ -1,13 +1,35 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, escapeMarkdown } from 'discord.js';
 import { UserError } from './domain.js';
+import { catalogLabel } from './i18n.js';
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const button=(id,label,style=ButtonStyle.Primary,disabled=false)=>new ButtonBuilder().setCustomId(`thgm:${id}`).setLabel(label).setStyle(style).setDisabled(disabled);
-const select=(id,label,values,current=[],optional=false)=>row(new StringSelectMenuBuilder().setCustomId(`thgm:${id}`).setPlaceholder(label).setMinValues(optional?0:1).setMaxValues(optional?Math.min(2,values.length):1).addOptions(values.map(value=>({label:value,value,default:current.includes(value)}))));
+const select = (id, label, values, current, optional, display) => row(new StringSelectMenuBuilder()
+  .setCustomId(`thgm:${id}`).setPlaceholder(label).setMinValues(optional ? 0 : 1)
+  .setMaxValues(optional ? Math.min(2, values.length) : 1)
+  .addOptions(values.map(value => ({ label: display(value), value, default: current.includes(value) }))));
 const embed=(title,description)=>new EmbedBuilder().setColor(0xB43C35).setTitle(title).setDescription(description);
 const ephemeral=MessageFlags.Ephemeral;
 export class RegistrationUI {
   constructor(config,repo,service,discord){Object.assign(this,{config,repo,service,discord});this.drafts=new Map();this.publication=Promise.resolve();}
-  panel(kind){return kind==='rules'?{embeds:[embed('📜 THGM Forever — Reglas','Lee las normas publicadas por los administradores en este canal. Al pulsar el botón confirmas que las has leído y aceptado.')],components:[row(button('accept','Aceptar reglas',ButtonStyle.Success))]}:{embeds:[embed('⚔️ THGM Forever — Gestión de personajes',`Bienvenido a **${escapeMarkdown(this.config.guildName)}**. Registra tus personajes, consulta tus registros y selecciona tu personaje principal.`)],components:[row(button('start','Registrar personaje',ButtonStyle.Success),button('list','Ver mis personajes'))]};}
+  t(es, en) { return this.config.language === 'en' ? en : es; }
+  label(value) { return catalogLabel(this.config.language, value); }
+
+  panel(kind) {
+    if (kind === 'rules') return {
+      embeds: [embed(this.t('📜 THGM Forever — Reglas', '📜 THGM Forever — Rules'), this.t(
+        'Lee las normas publicadas por los administradores en este canal. Al pulsar el botón confirmas que las has leído y aceptado.',
+        'Read the rules posted by the administrators in this channel. Select the button to confirm that you have read and accepted them.'))],
+      components: [row(button('accept', this.t('Aceptar reglas', 'Accept rules'), ButtonStyle.Success))],
+    };
+    const guild = escapeMarkdown(this.config.guildName);
+    return {
+      embeds: [embed(this.t('⚔️ THGM Forever — Gestión de personajes', '⚔️ THGM Forever — Character management'), this.t(
+        `Bienvenido a **${guild}**. Registra tus personajes, consulta tus registros y selecciona tu personaje principal.`,
+        `Welcome to **${guild}**. Register your characters, view them, and select your main character.`))],
+      components: [row(button('start', this.t('Registrar personaje', 'Register character'), ButtonStyle.Success),
+        button('list', this.t('Ver mis personajes', 'View my characters')))],
+    };
+  }
 
   publish(kind) {
     const next = this.publication.then(() => this.publishPanel(kind));
@@ -47,10 +69,36 @@ export class RegistrationUI {
   }
 
   sweep(){for(const [k,d] of this.drafts)if(!d.busy&&d.expires<Date.now())this.drafts.delete(k);}
-  wizard(d){const c=this.config.catalog;const components=[select('race','Raza',Object.keys(c.races[this.config.faction]),d.race?[d.race]:[])];if(d.race)components.push(select('class','Clase',c.races[this.config.faction][d.race],d.className?[d.className]:[]));if(d.className)components.push(select('role','Función de combate',c.roles[d.className],d.combatRole?[d.combatRole]:[]));if(d.combatRole&&c.professions.length)components.push(select('prof','Profesiones (opcional, hasta 2)',c.professions,d.professions,true));components.push(row(button('continue','Continuar',ButtonStyle.Primary,!d.combatRole),button('cancel','Cancelar',ButtonStyle.Secondary)));return {embeds:[embed('➕ Registrar personaje',`**${this.config.guildName} · ${this.config.faction}**\nRaza: ${d.race||'—'}\nClase: ${d.className||'—'}\nFunción: ${d.combatRole||'—'}\nProfesiones: ${d.professions.join(', ')||'Ninguna'}\n\n${d.combatRole?'Pulsa Continuar para escribir el nombre.':'Completa las opciones en orden.'}`)],components};}
+  wizard(draft) {
+    const { catalog, faction, guildName } = this.config;
+    const display = value => this.label(value);
+    const race = this.t('Raza', 'Race');
+    const charClass = this.t('Clase', 'Class');
+    const role = this.t('Función de combate', 'Combat role');
+    const components = [select('race', race, Object.keys(catalog.races[faction]), [draft.race], false, display)];
+    if (draft.race) components.push(select('class', charClass, catalog.races[faction][draft.race], [draft.className], false, display));
+    if (draft.className) components.push(select('role', role, catalog.roles[draft.className], [draft.combatRole], false, display));
+    if (draft.combatRole && catalog.professions.length) components.push(select('prof',
+      this.t('Profesiones (opcional, hasta 2)', 'Professions (optional, up to 2)'), catalog.professions, draft.professions, true, display));
+    components.push(row(button('continue', this.t('Continuar', 'Continue'), ButtonStyle.Primary, !draft.combatRole),
+      button('cancel', this.t('Cancelar', 'Cancel'), ButtonStyle.Secondary)));
+    const description = [
+      `**${escapeMarkdown(guildName)} · ${display(faction)}**`, `${race}: ${display(draft.race) || '—'}`,
+      `${charClass}: ${display(draft.className) || '—'}`, `${role}: ${display(draft.combatRole) || '—'}`,
+      this.t('Profesiones', 'Professions') + ': ' + this.professions(draft.professions), '',
+      draft.combatRole ? this.t('Pulsa Continuar para escribir el nombre.', 'Select Continue to enter the name.')
+        : this.t('Completa las opciones en orden.', 'Complete the options in order.'),
+    ].join('\n');
+    return { embeds: [embed(this.t('➕ Registrar personaje', '➕ Register character'), description)], components };
+  }
+
+  professions(values) {
+    return values.map(value => this.label(value)).join(', ') || this.t('Ninguna', 'None');
+  }
   modal(id) {
-    const labels = [['first', 'Nombre del personaje'], ['last', 'Apellido (segundo nombre)']];
-    return new ModalBuilder().setCustomId(`thgm:names:${id}`).setTitle('Nombre del personaje')
+    const title = this.t('Nombre del personaje', 'Character name');
+    const labels = [['first', title], ['last', this.t('Apellido (segundo nombre)', 'Surname (second name)')]];
+    return new ModalBuilder().setCustomId(`thgm:names:${id}`).setTitle(title)
       .addLabelComponents(labels.map(([field, label]) =>
         new LabelBuilder().setLabel(label).setTextInputComponent(
           new TextInputBuilder().setCustomId(field).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(24),
@@ -58,8 +106,45 @@ export class RegistrationUI {
       ));
   }
 
-  confirmation(d, id){return {embeds:[embed('Confirma el registro',`**Personaje:** ${d.name}\n**Raza:** ${d.race}\n**Clase:** ${d.className}\n**Función:** ${d.combatRole}\n**Profesiones:** ${d.professions.join(', ')||'Ninguna'}\n**Estado:** ${d.isMain?'Principal':'Secundario'}\n**Apodo:** ${d.isMain?escapeMarkdown(d.preview):'Sin cambio (puedes elegirlo como principal)'}\n\nAl confirmar autorizas el cambio de apodo si corresponde. El registro no acredita titularidad ni pertenencia a la Guild.`)],components:[row(button(`confirm:${id}`,'Confirmar',ButtonStyle.Success),button('correct','Corregir',ButtonStyle.Secondary),button('cancel','Cancelar',ButtonStyle.Danger))]};}
-  list(i,page=0){const list=this.repo.list(this.config.guildId,i.user.id);const pages=Math.max(1,Math.ceil(list.length/10));page=Math.max(0,Math.min(page,pages-1));const items=list.slice(page*10,page*10+10);const components=[];if(items.length)components.push(row(new StringSelectMenuBuilder().setCustomId('thgm:main').setPlaceholder('Seleccionar personaje principal').addOptions(items.map(c=>({label:c.name,value:String(c.id),description:c.is_main?'Principal':`${c.class_name} · ${c.combat_role}`})))));components.push(row(button(`page:${page-1}`,'Anterior',ButtonStyle.Secondary,page===0),button(`page:${page+1}`,'Siguiente',ButtonStyle.Secondary,page+1>=pages),button('start','Registrar otro',ButtonStyle.Success)));return {embeds:[embed('👤 Mis personajes',items.length?items.map(c=>`${c.is_main?'⭐':'•'} **${c.name}** — ${c.race}, ${c.class_name}, ${c.combat_role}\nProfesiones: ${JSON.parse(c.professions).join(', ')||'Ninguna'}`).join('\n\n')+`\n\nPágina ${page+1}/${pages}`:'Aún no tienes personajes registrados.')],components};}
+  confirmation(d, id) {
+    const fields = [
+      [this.t('Personaje', 'Character'), d.name], [this.t('Raza', 'Race'), this.label(d.race)],
+      [this.t('Clase', 'Class'), this.label(d.className)], [this.t('Función', 'Role'), this.label(d.combatRole)],
+      [this.t('Profesiones', 'Professions'), this.professions(d.professions)],
+      [this.t('Estado', 'Status'), d.isMain ? this.t('Principal', 'Main') : this.t('Secundario', 'Alt')],
+      [this.t('Apodo', 'Nickname'), d.isMain ? escapeMarkdown(d.preview)
+        : this.t('Sin cambio (puedes elegirlo como principal)', 'Unchanged (you can select it as your main)')],
+    ];
+    const information = this.t('Al confirmar autorizas el cambio de apodo si corresponde. El registro no acredita titularidad ni pertenencia a la Guild.',
+      'By confirming, you authorize a nickname change if applicable. Registration does not verify ownership or guild membership.');
+    const description = fields.map(([name, value]) => `**${name}:** ${value}`).join('\n') + '\n\n' + information;
+    return { embeds: [embed(this.t('Confirma el registro', 'Confirm registration'), description)], components: [row(
+      button(`confirm:${id}`, this.t('Confirmar', 'Confirm'), ButtonStyle.Success),
+      button('correct', this.t('Corregir', 'Correct'), ButtonStyle.Secondary),
+      button('cancel', this.t('Cancelar', 'Cancel'), ButtonStyle.Danger))] };
+  }
+  list(interaction, page = 0) {
+    const characters = this.repo.list(this.config.guildId, interaction.user.id);
+    const pages = Math.max(1, Math.ceil(characters.length / 10));
+    page = Math.max(0, Math.min(page, pages - 1));
+    const items = characters.slice(page * 10, page * 10 + 10);
+    const components = [];
+    if (items.length) components.push(row(new StringSelectMenuBuilder().setCustomId('thgm:main')
+      .setPlaceholder(this.t('Seleccionar personaje principal', 'Select main character')).addOptions(items.map(character => ({
+        label: character.name, value: String(character.id), description: character.is_main
+          ? this.t('Principal', 'Main') : `${this.label(character.class_name)} · ${this.label(character.combat_role)}`,
+      })))));
+    components.push(row(
+      button(`page:${page - 1}`, this.t('Anterior', 'Previous'), ButtonStyle.Secondary, page === 0),
+      button(`page:${page + 1}`, this.t('Siguiente', 'Next'), ButtonStyle.Secondary, page + 1 >= pages),
+      button('start', this.t('Registrar otro', 'Register another'), ButtonStyle.Success)));
+    const description = items.length ? items.map(character =>
+      `${character.is_main ? '⭐' : '•'} **${character.name}** — ${this.label(character.race)}, ${this.label(character.class_name)}, ${this.label(character.combat_role)}\n`
+        + this.t('Profesiones', 'Professions') + ': ' + this.professions(JSON.parse(character.professions))
+    ).join('\n\n') + '\n\n' + this.t('Página', 'Page') + ` ${page + 1}/${pages}`
+      : this.t('Aún no tienes personajes registrados.', 'You have no registered characters yet.');
+    return { embeds: [embed(this.t('👤 Mis personajes', '👤 My characters'), description)], components };
+  }
   validateSource(interaction, action) {
     const { guildId, rulesChannel, registrationChannel } = this.config;
     const message = interaction.message;
@@ -86,7 +171,8 @@ export class RegistrationUI {
       if (!member) throw new UserError('No se encontró tu cuenta en este servidor.');
       if (action === 'accept') {
         await this.service.accept(member);
-        return interaction.editReply('✅ Reglas aceptadas. Ya puedes registrar tu personaje en el canal de inscripción.');
+        return interaction.editReply(this.t('✅ Reglas aceptadas. Ya puedes registrar tu personaje en el canal de inscripción.',
+          '✅ Rules accepted. You can now register your character in the registration channel.'));
       }
       if (!member.roles.cache.has(this.config.rulesRole)) throw new UserError('Primero debes aceptar las reglas.');
       if (this.drafts.get(key)?.busy) throw new UserError('El registro se está procesando. Espera un momento.');
@@ -108,13 +194,14 @@ export class RegistrationUI {
       await interaction.deferUpdate();
       const ok = await this.service.main(user, character);
       await interaction.editReply(this.list(interaction));
-      return interaction.followUp({ content: ok ? '✅ Personaje principal actualizado.' : 'Personaje principal guardado; sincronización pendiente.', flags: ephemeral });
+      return interaction.followUp({ content: ok ? this.t('✅ Personaje principal actualizado.', '✅ Main character updated.')
+        : this.t('Personaje principal guardado. Sincronización pendiente.', 'Main character saved. Synchronization is pending.'), flags: ephemeral });
     }
 
     const draft = this.getDraft(interaction);
     if (action === 'cancel') {
       this.drafts.delete(key);
-      return interaction.update({ content: 'Registro cancelado.', embeds: [], components: [] });
+      return interaction.update({ content: this.t('Registro cancelado.', 'Registration cancelled.'), embeds: [], components: [] });
     }
     if (['race', 'class', 'role', 'prof'].includes(action)) {
       this.updateSelection(draft, action, interaction.values);
@@ -155,8 +242,9 @@ export class RegistrationUI {
         this.drafts.delete(key);
         void this.service.flush().catch(error => console.error('Cola:', error.message));
         return await interaction.editReply({
-          content: ok ? '✅ Personaje registrado. Acceso básico habilitado y aviso en cola para reclutadores.'
-            : '✅ Personaje guardado. La sincronización de roles o apodo está pendiente; contacta a un administrador si persiste.',
+          content: ok ? this.t('✅ Personaje registrado. Acceso básico habilitado.', '✅ Character registered. Basic access granted.')
+            : this.t('✅ Personaje guardado. La sincronización de roles o apodo está pendiente. Contacta a un administrador si persiste.',
+              '✅ Character saved. Role or nickname synchronization is pending. Contact an administrator if it persists.'),
           embeds: [], components: [],
         });
       } finally {

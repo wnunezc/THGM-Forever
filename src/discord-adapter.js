@@ -64,9 +64,9 @@ export class DiscordAdapter {
     const channels = [
       await this.channel(this.config.rulesChannel, { force: true }),
       await this.channel(this.config.registrationChannel, { force: true }),
-      await this.privateChannel(this.config.recruitmentChannel),
       await this.storageChannel(),
     ];
+    if (this.config.recruitmentChannel) channels.push(await this.privateChannel(this.config.recruitmentChannel));
     for (const channel of channels) {
       if (!channel.permissionsFor(me)?.has(botChannelPermissions)) {
         throw new Error(`Permisos insuficientes en canal ${channel.id}`);

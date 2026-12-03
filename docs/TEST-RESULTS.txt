@@ -142,4 +142,11 @@ Reanudación del asistente de instalación del 3 de diciembre de 2026
 - El bot alojado en Northflank se conectó a Discord. La captura del laboratorio mostró que el asistente publicó el plan y creó el canal de registros. Un segundo clic recibió la respuesta «Ya se está aplicando un plan».
 - Se corrigieron las escrituras repetidas en el tema del canal. Discord aplica un límite específico a esas ediciones. Los avances posteriores se guardan como mensajes del bot en el canal privado. El historial de personajes conserva su formato.
 - npm.cmd run check pasó. npm.cmd test pasó 28 pruebas sin omisiones. La cobertura añadida verifica la recuperación de una instalación interrumpida con estado en el tema, la búsqueda del estado más allá de cien mensajes y el filtro por autor.
-- La prueba de reanudación con la nueva versión en Discord queda pendiente.
+- La captura posterior confirmó la reanudación en THGM-Testing Bot. El bot respondió «THGM Forever está activo» y enlazó ambos paneles. Los cinco canales gestionados aparecen en el servidor. Quedan pendientes la prueba de ingreso con una cuenta normal y la comprobación posterior a un reinicio.
+
+Nuevo flujo de instalación del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test pasó 35 pruebas sin omisiones.
+- Se comprobó con dobles el inicio por un administrador delegado, la reutilización del canal, la validación del instalador y su canal, la ubicación por categoría, los nombres y formularios en inglés, y la restricción de visibilidad solo sobre canales confirmados.
+- Se comprobó el almacenamiento separado, la lectura de planes largos y la reanudación tras una respuesta perdida. La aceptación real del nuevo flujo en Discord queda pendiente.
+- docker compose config --quiet pasó. La imagen se construye en Northflank para el laboratorio.

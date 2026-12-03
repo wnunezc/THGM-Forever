@@ -2,22 +2,37 @@ import { Repository } from './repository.js';
 import { UserError } from './domain.js';
 import { botMessages } from './discord-history.js';
 const PREFIX='THGM-JOURNAL/1\n';
+const COMMANDS_PREFIX = 'THGM-OPERATIONS/1\n';
 /** Append-only Discord journal; SQLite is only a disposable in-memory projection.
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */
 export class DiscordRepository extends Repository {
-  constructor(getChannel,botId){super();this.getChannel=getChannel;this.botId=botId;this.sequence=0;this.tail=Promise.resolve();this.failed=false;}
+  constructor(getChannel, botId, getCommandsChannel = null) {
+    super();
+    this.getChannel = getChannel;
+    this.getCommandsChannel = getCommandsChannel;
+    this.botId = botId;
+    this.sequence = 0;
+    this.commandsSequence = 0;
+    this.tail = Promise.resolve();
+    this.failed = false;
+  }
   async restore() {
-    const channel = await this.getChannel();
+    await this.restoreStream(await this.getChannel(), PREFIX, 'sequence');
+    if (this.getCommandsChannel) {
+      await this.restoreStream(await this.getCommandsChannel(), COMMANDS_PREFIX, 'commandsSequence');
+    }
+  }
+  async restoreStream(channel, prefix, sequenceKey) {
     const events = [];
-    for await (const message of botMessages(channel, this.botId, PREFIX)) {
-      events.push(JSON.parse(message.content.slice(PREFIX.length)));
+    for await (const message of botMessages(channel, this.botId, prefix)) {
+      events.push(JSON.parse(message.content.slice(prefix.length)));
     }
     events.sort((a, b) => a.seq - b.seq);
     for (const event of events) {
-      if (event.seq !== this.sequence + 1) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
+      if (event.seq !== this[sequenceKey] + 1) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
       this.apply(event);
-      this.sequence = event.seq;
+      this[sequenceKey] = event.seq;
     }
   }
   apply(e){const {op,args}=e;switch(op){case 'accept':return super.accept(...args);case 'add':return super.add(...args);case 'main':return super.setMain(...args);case 'reported':return super.reported(...args);case 'panel':return super.savePanel(...args);default:throw new Error('Evento desconocido');}}
@@ -25,14 +40,16 @@ export class DiscordRepository extends Repository {
     const run = this.tail.then(async () => {
       if (this.failed) throw new Error('Almacenamiento Discord en estado incierto; reinicia el bot.');
       validate();
-      const event = { seq: this.sequence + 1, op, args };
-      const content = PREFIX + JSON.stringify(event);
+      const useCommands = this.getCommandsChannel && (op === 'accept' || op === 'panel');
+      const sequenceKey = useCommands ? 'commandsSequence' : 'sequence';
+      const event = { seq: this[sequenceKey] + 1, op, args };
+      const content = (useCommands ? COMMANDS_PREFIX : PREFIX) + JSON.stringify(event);
       if (content.length > 2000) throw new Error('Evento excede límite Discord');
-      const channel = await this.getChannel();
+      const channel = useCommands ? await this.getCommandsChannel() : await this.getChannel();
       try {
         await channel.send({ content, allowedMentions: { parse: [] } });
         const result = this.apply(event);
-        this.sequence = event.seq;
+        this[sequenceKey] = event.seq;
         return result;
       } catch (error) {
         this.failed = true;

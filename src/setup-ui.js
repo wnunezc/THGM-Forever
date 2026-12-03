@@ -1,64 +1,225 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits as Permissions } from 'discord.js';
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, StringSelectMenuBuilder,
+} from 'discord.js';
+import { channelKeys, resourceNames } from './installer.js';
 import { UserError } from './domain.js';
+import { userMessage } from './i18n.js';
 
-export const setupPermissions = Permissions.ManageGuild | Permissions.ManageChannels | Permissions.ManageRoles;
-const expiresIn = 10 * 60 * 1000;
+const lifetime = 15 * 60 * 1000;
+const pageSize = 25;
+const row = (...items) => new ActionRowBuilder().addComponents(...items);
+const say = (session, es, en) => session.installLanguage === 'en' ? en : es;
 
 export class SetupUI {
-  constructor(setup, activate, legacyResources = null) {
-    this.setup = setup;
+  constructor(installer, activate) {
+    this.installer = installer;
     this.activate = activate;
-    this.legacyResources = legacyResources;
-    this.plan = null;
-    this.applying = false;
+    this.session = null;
+    this.busy = false;
   }
 
   async handle(interaction) {
-    if (!interaction.memberPermissions?.has(setupPermissions)) {
-      throw new UserError('Necesitas Gestionar servidor, Gestionar canales y Gestionar roles para usar el asistente.');
-    }
-    if (this.applying) throw new UserError('Ya se está aplicando un plan. Espera a que termine.');
-    if (interaction.isChatInputCommand()) {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const plan = this.legacyResources
-        ? { fingerprint: null, lines: ['La instalación usa los IDs del entorno. El bot comprobará esos recursos y publicará los paneles.'] }
-        : await this.setup.inspect();
-      const id = interaction.id;
-      this.plan = { id, user: interaction.user.id, expiresAt: Date.now() + expiresIn, fingerprint: plan.fingerprint };
-      const components = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`thgm:setup:confirm:${id}`).setLabel('Aplicar y publicar').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId(`thgm:setup:cancel:${id}`).setLabel('Cancelar').setStyle(ButtonStyle.Secondary),
-      );
-      return interaction.editReply({
-        content: ['**Configuración de THGM Forever**', ...plan.lines, 'Al confirmar también se publican los paneles de reglas e inscripción.'].join('\n'),
-        components: [components],
-      });
-    }
-
-    const [, , action, id] = interaction.customId.split(':');
-    const plan = this.plan;
-    if (!interaction.isButton() || !plan || plan.id !== id || plan.user !== interaction.user.id || plan.expiresAt < Date.now()) {
-      throw new UserError('Abre un plan nuevo con /thgm-configurar.');
-    }
-    this.plan = null;
-    if (action === 'cancel') return interaction.update({ content: 'Instalación cancelada.', components: [] });
-    if (action !== 'confirm') throw new UserError('Acción de instalación desconocida.');
-    this.applying = true;
+    if (this.busy) throw new UserError('Ya se está procesando el asistente.');
+    this.busy = true;
     try {
-      await interaction.update({ content: 'Aplicando el plan de THGM Forever…', components: [] });
-      const resources = this.legacyResources ?? await this.setup.apply(plan.fingerprint);
-      await this.activate(resources, { publish: true });
-      await interaction.editReply({
-        content: `THGM Forever está activo. Panel de reglas en <#${resources.rulesChannel}> y panel de inscripción en <#${resources.registrationChannel}>. Publica el texto de tus reglas en el canal de reglas.`,
-        components: [],
-      });
+      if (interaction.isChatInputCommand()) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        if (interaction.commandName === 'thgm-start') {
+          if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(interaction.channel?.type)) {
+            throw new UserError('Usa /thgm-start en un canal de texto.');
+          }
+          const { channel, state } = await this.installer.start(interaction.user.id);
+          const text = state.installLanguage === 'en'
+            ? 'Continue in <#' + channel.id + '> with `/thgm-configurar`.'
+            : 'Continúa en <#' + channel.id + '> con `/thgm-configurar`.';
+          return await interaction.editReply(text);
+        }
+        const authorized = await this.authorize(interaction);
+        this.session = this.createSession(interaction, authorized.state);
+        if (this.session.stage === 'protect') await this.loadChoices(authorized);
+        return await interaction.editReply(this.render());
+      }
+
+      const [, , action, id, revision] = interaction.customId.split(':');
+      const session = this.session;
+      if (!session || session.id !== id || session.userId !== interaction.user.id || session.channelId !== interaction.channelId ||
+          String(session.revision) !== revision || session.expiresAt < Date.now()) {
+        throw new UserError('Abre un plan nuevo con /thgm-configurar.');
+      }
+      await interaction.deferUpdate();
+      const authorized = await this.authorize(interaction);
+      if (action === 'cancel' && interaction.isButton()) {
+        this.session = null;
+        return await interaction.editReply({ content: say(session, 'Asistente cerrado.', 'Setup closed.'), components: [] });
+      }
+      if (action === 'confirm' && interaction.isButton() && session.stage === 'review') {
+        await interaction.editReply({ content: say(session, 'Aplicando el plan…', 'Applying the plan…'), components: [] });
+        const resources = await this.installer.apply(authorized.channel, authorized.state, authorized.member, session.plan);
+        await this.activate(resources, { publish: true });
+        this.session = null;
+        return await interaction.editReply({
+          content: say(session,
+            'THGM Forever está activo. Reglas en <#' + resources.rulesChannel + '> e inscripción en <#' + resources.registrationChannel + '>.',
+            'THGM Forever is active. Rules: <#' + resources.rulesChannel + '>. Registration: <#' + resources.registrationChannel + '>.'),
+          components: [],
+        });
+      }
+      await this.advance(interaction, action, authorized);
+      session.revision++;
+      await interaction.editReply(this.render());
     } catch (error) {
-      if (!interaction.replied) throw error;
       if (!(error instanceof UserError)) console.error('Instalación:', error.message);
-      const message = error instanceof UserError ? error.message : 'La instalación se interrumpió. Ejecuta /thgm-configurar para reanudarla.';
-      await interaction.editReply({ content: `⚠️ ${message}`, components: [] });
+      const language = this.session?.installLanguage ?? 'es';
+      const text = userMessage(language, error);
+      if (!interaction.deferred && !interaction.replied) throw error;
+      await interaction.editReply({ content: '⚠️ ' + text, components: [] });
+      if (this.session?.userId === interaction.user.id && this.session.channelId === interaction.channelId) this.session = null;
     } finally {
-      this.applying = false;
+      this.busy = false;
     }
+  }
+
+  authorize(interaction) {
+    return this.installer.authorize(interaction.channelId, interaction.user.id);
+  }
+
+  createSession(interaction, state) {
+    const session = {
+      id: interaction.id, userId: interaction.user.id, channelId: interaction.channelId,
+      expiresAt: Date.now() + lifetime, language: state.language, installLanguage: state.installLanguage ?? 'es',
+      placements: state.placements ?? {}, selected: new Set(), page: 0, location: 0, revision: 0, choices: [], stage: 'install-language',
+    };
+    if (state.pendingPlan) {
+      session.installLanguage = state.pendingPlan.installLanguage;
+      session.stage = 'review';
+      session.plan = state.pendingPlan;
+      session.recovering = true;
+    } else if (state.ready) {
+      session.stage = 'protect';
+      session.configured = true;
+    }
+    return session;
+  }
+
+  async loadChoices({ channel, state }) {
+    const session = this.session;
+    session.choices = await this.installer.existingChoices(channel, state, session.placements.rulesChannel?.existing);
+    session.page = 0;
+  }
+
+  pageChoices() {
+    const start = this.session.page * pageSize;
+    return this.session.choices.slice(start, start + pageSize);
+  }
+
+  async advance(interaction, action, authorized) {
+    const s = this.session;
+    if (s.stage === 'install-language' || s.stage === 'bot-language') {
+      if (!interaction.isButton() || !['es', 'en'].includes(action)) throw new UserError('Selección inválida.');
+      if (s.stage === 'install-language') {
+        s.installLanguage = action;
+        s.stage = 'bot-language';
+      } else {
+        s.language = action;
+        s.stage = 'location';
+      }
+      return;
+    }
+    if (s.stage === 'location') {
+      const key = channelKeys[s.location];
+      if (action === 'category' && interaction.isChannelSelectMenu()) s.placements[key] = { parent: interaction.values[0] };
+      else if (action === 'base' && interaction.isButton()) s.placements[key] = { parent: null };
+      else if (action === 'existing' && key === 'rulesChannel' && interaction.isChannelSelectMenu()) {
+        s.placements[key] = { existing: interaction.values[0] };
+      } else throw new UserError('Selección inválida.');
+      if (++s.location === channelKeys.length) {
+        s.stage = 'protect';
+        await this.loadChoices(authorized);
+      }
+      return;
+    }
+    if (s.stage === 'protect') {
+      if (action === 'channels' && interaction.isStringSelectMenu()) {
+        const page = new Set(this.pageChoices().map(item => item.id));
+        if (interaction.values.some(id => !page.has(id))) throw new UserError('Selección inválida.');
+        for (const id of page) s.selected.delete(id);
+        for (const id of interaction.values) s.selected.add(id);
+      } else if (action === 'previous' && interaction.isButton()) {
+        s.page = Math.max(0, s.page - 1);
+      } else if (action === 'next' && interaction.isButton()) {
+        s.page = Math.min(s.page + 1, Math.max(0, Math.ceil(s.choices.length / pageSize) - 1));
+      } else if (action === 'review' && interaction.isButton()) {
+        s.plan = await this.installer.prepare(authorized.channel, authorized.state, authorized.member, {
+          language: s.language, installLanguage: s.installLanguage, placements: s.placements, selected: [...s.selected],
+        });
+        s.stage = 'review';
+      } else throw new UserError('Selección inválida.');
+      return;
+    }
+    throw new UserError('Selección inválida.');
+  }
+
+  render() {
+    const s = this.session;
+    const customId = action => 'thgm:setup:' + action + ':' + s.id + ':' + s.revision;
+    const button = (action, es, en, style = ButtonStyle.Secondary, disabled = false) =>
+      new ButtonBuilder().setCustomId(customId(action)).setLabel(say(s, es, en)).setStyle(style).setDisabled(disabled);
+    const cancel = button('cancel', 'Cancelar', 'Cancel');
+    if (s.stage === 'install-language' || s.stage === 'bot-language') {
+      return {
+        content: s.stage === 'install-language' ? 'Idioma de la instalación / Setup language'
+          : say(s, 'Idioma de funcionamiento para todo el servidor', 'Bot language for the entire server'),
+        components: [row(button('es', 'Español', 'Español', ButtonStyle.Primary), button('en', 'English', 'English', ButtonStyle.Primary), cancel)],
+      };
+    }
+    if (s.stage === 'location') {
+      const key = channelKeys[s.location];
+      const controls = [row(new ChannelSelectMenuBuilder().setCustomId(customId('category'))
+        .setPlaceholder(say(s, 'Escoge una categoría', 'Select a category')).setChannelTypes(ChannelType.GuildCategory))];
+      if (key === 'rulesChannel') controls.push(row(new ChannelSelectMenuBuilder().setCustomId(customId('existing'))
+        .setPlaceholder(say(s, 'O elige tu canal de reglas existente', 'Or choose your existing rules channel')).setChannelTypes(ChannelType.GuildText)));
+      controls.push(row(button('base', 'Sin categoría', 'No category'), cancel));
+      return { content: say(s, 'Ubicación de', 'Location for') + ' `#' + resourceNames[s.language][key] + '`', components: controls };
+    }
+    if (s.stage === 'protect') {
+      const page = this.pageChoices();
+      const controls = [];
+      if (page.length) controls.push(row(new StringSelectMenuBuilder().setCustomId(customId('channels'))
+        .setPlaceholder(say(s, 'Selecciona los canales que quieres proteger', 'Select the channels you want to protect'))
+        .setMinValues(0).setMaxValues(page.length)
+        .setOptions(page.map(item => ({ label: item.label.slice(0, 100), value: item.id, default: s.selected.has(item.id) })))));
+      controls.push(row(
+        button('previous', 'Anterior', 'Previous', ButtonStyle.Secondary, s.page === 0),
+        button('next', 'Siguiente', 'Next', ButtonStyle.Secondary, (s.page + 1) * pageSize >= s.choices.length),
+        button('review', 'Revisar plan', 'Review plan', ButtonStyle.Primary), cancel,
+      ));
+      return {
+        content: say(s, 'Elige los canales existentes que quieres proteger.', 'Choose which existing channels to protect.')
+          + ' ' + say(s, 'Seleccionados', 'Selected') + ' ' + s.selected.size + '.',
+        components: controls,
+      };
+    }
+    const ids = Object.keys(s.plan.targets);
+    const channels = ids.slice(0, 20).map(id => '<#' + id + '>').join(', ');
+    const names = resourceNames[s.plan.language];
+    const placements = channelKeys.map(key => {
+      const placement = s.plan.placements[key];
+      if (placement.existing) return say(s, 'Usar', 'Use') + ' <#' + placement.existing + '>';
+      return say(s, 'Crear', 'Create') + ' #' + names[key] + ' → '
+        + (placement.parent ? '<#' + placement.parent + '>' : say(s, 'Sin categoría', 'No category'));
+    });
+    const lines = [
+      say(s, 'Revisa el plan antes de aplicar', 'Review the plan before applying'),
+      ...(!s.configured ? placements : []),
+      ...(!s.configured ? [say(s, 'Crear roles', 'Create roles') + ' — '
+        + ['rulesRole', 'registeredRole', 'accessRole', 'recruitersAccessRole'].map(key => names[key]).join(', ')] : []),
+      say(s, 'Canales que decides proteger', 'Channels you chose to protect') + ' — ' + (channels || say(s, 'Ninguno', 'None'))
+        + (ids.length > 20 ? ' +' + (ids.length - 20) : ''),
+      ...(ids.length ? [say(s,
+        'Al confirmar, eliges reservar Ver canal en esos canales al rol de acceso nuevo, al instalador y al bot. Discord permite el acceso al propietario y a los administradores.',
+        'By confirming, you choose to reserve View Channel in those channels for the new access role, the installer, and the bot. Discord allows access to the owner and administrators.')] : []),
+      ...(s.recovering ? [say(s, 'Puedes reanudar el plan que quedó pendiente.', 'You can resume the pending plan.')] : []),
+    ];
+    return { content: lines.join('\n'), components: [row(button('confirm', 'Aplicar y publicar', 'Apply and publish', ButtonStyle.Success), cancel)] };
   }
 }

@@ -93,3 +93,14 @@ test('El registro se confirma desde la última vista previa de la sesión', asyn
   await ui.handle(interaction(current));
   assert.deepEqual(names, ['Otro Anm']);
 });
+
+test('El panel y el formulario usan un único idioma de servidor y conservan los valores del catálogo', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url), 'utf8'));
+  const ui = new RegistrationUI({ language: 'en', faction: 'Horda', guildName: 'Guild', catalog }, {}, {}, {});
+  const panel = ui.panel('registration').components[0].toJSON();
+  assert.equal(panel.components[0].label, 'Register character');
+  const race = ui.wizard({ race: null, professions: [] }).components[0].toJSON().components[0];
+  assert.equal(race.placeholder, 'Race');
+  assert.deepEqual({ label: race.options[0].label, value: race.options[0].value }, { label: 'Orc', value: 'Orco' });
+  assert.equal(ui.modal('test').toJSON().title, 'Character name');
+});
