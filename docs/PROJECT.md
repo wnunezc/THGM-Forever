@@ -45,6 +45,7 @@ flowchart TD
 - `src/domain.js`: funciones puras, validación y formato de apodo.
 - `src/repository.js`: proyección en memoria, índices, transacciones y consultas.
 - `src/discord-repository.js`: journal asíncrono, escritor único, replay, control de secuencia.
+- `src/discord-history.js`: paginación compartida de mensajes del bot en Discord.
 - `src/service.js`: casos de uso, dependencias inyectadas, bloqueos por miembro, reconciliación y avisos.
 - `src/discord-adapter.js`: operaciones Discord y permisos.
 - `src/setup.js`: inventario, plan y aprovisionamiento de los recursos gestionados de Discord.
@@ -55,7 +56,7 @@ flowchart TD
 
 ## Modelo de persistencia
 
-El asistente marca sus canales con `THGM-SETUP/1` y la identidad del bot. El tema de `#thgm-registros` conserva los roles, la instalación confirmada y el intento pendiente de creación de un rol. Así puede reconocer los recursos tras un reinicio y continuar un plan interrumpido. Los cambios de canales y roles requieren una confirmación sobre una revisión vigente del servidor. Los nombres coincidentes de recursos ajenos bloquean el plan.
+El asistente marca los temas de sus canales con `THGM-SETUP/1` y la identidad del bot. Guarda los roles, la confirmación de la instalación y el intento pendiente de crear un rol en mensajes propios con prefijo `THGM-SETUP/1` en `#thgm-registros`. Recupera el mensaje más reciente mediante la lectura paginada. Si todavía no hay uno, admite el estado de una instalación anterior que se guardó en el tema. Los cambios de canales y roles requieren una confirmación sobre una revisión vigente del servidor. Los nombres coincidentes de recursos ajenos bloquean el plan.
 
 Eventos versionados en mensajes del canal privado: accept, add, main, reported, panel. Número de secuencia monotónico. El bot espera confirmación del envío antes de aplicar la mutación al índice RAM. Si falla envío o proyección, bloquea mutaciones hasta reinicio. Durante replay verifica secuencia; solo procesa mensajes propios con prefijo. Se guardan timestamps de aceptación/registro/reporte. La cola de reconciliación se recompone de usuarios conocidos; las notificaciones pendientes se reconstruyen de registros y eventos reported. Unicidad por guild y nombre normalizado; principal único por usuario. No se guardan credenciales ni archivos de datos en Discord. No se requiere proveedor externo de almacenamiento. SQLite en memoria es solo una dependencia integrada de Node. No hay transacciones distribuidas con Discord; una respuesta ambigua requiere revisar/reiniciar, y pueden duplicarse avisos o paneles si cae entre envío y registro de confirmación. Un journal eliminado total o parcialmente al final puede no ser detectable. La eliminación de registros a petición y la recuperación avanzada quedan pendientes; no usar en producción hasta establecer política de retención y privacidad.
 

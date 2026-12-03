@@ -1,5 +1,6 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits as Permissions, PermissionsBitField } from 'discord.js';
 import { botChannelPermissions, DiscordAdapter } from './discord-adapter.js';
+import { botMessages } from './discord-history.js';
 import { UserError } from './domain.js';
 
 const roleNames = {
@@ -18,6 +19,7 @@ const channelNames = {
 const reason = 'THGM Forever: instalación confirmada';
 const viewHistory = [Permissions.ViewChannel, Permissions.ReadMessageHistory];
 const topicPrefix = 'THGM-SETUP/1';
+const statePrefix = `${topicPrefix}\n`;
 
 function signature(overwrites) {
   return Array.from(overwrites, overwrite => [
@@ -37,14 +39,25 @@ export class DiscordSetup {
     return `${topicPrefix} ${this.botId}/${key}`;
   }
 
-  topic(state) {
-    return `${this.marker('storageChannel')}\n${JSON.stringify(state)}`;
+  async saveState(storage, state) {
+    await storage.send({
+      content: statePrefix + JSON.stringify(state),
+      allowedMentions: { parse: [] },
+    });
   }
 
-  readState(storage) {
+  async readState(storage) {
     if (!storage) return { ready: false, pending: null, roles: {} };
+    for await (const message of botMessages(storage, this.botId, statePrefix)) {
+      return this.parseState(message.content.slice(statePrefix.length));
+    }
+    const legacyState = storage.topic.slice(this.marker('storageChannel').length + 1);
+    return legacyState ? this.parseState(legacyState) : { ready: false, pending: null, roles: {} };
+  }
+
+  parseState(payload) {
     try {
-      const state = JSON.parse(storage.topic.slice(this.marker('storageChannel').length + 1));
+      const state = JSON.parse(payload);
       if (typeof state.ready !== 'boolean' || !state.roles || Object.getPrototypeOf(state.roles) !== Object.prototype ||
           (state.pending !== null && !Object.hasOwn(roleNames, state.pending))) throw new Error();
       const ids = Object.entries(state.roles);
@@ -141,7 +154,7 @@ export class DiscordSetup {
       throw new UserError('El bot requiere Gestionar roles y Gestionar apodos.');
     }
     const channels = await this.channelsByKey();
-    const state = this.readState(channels.storageChannel);
+    const state = await this.readState(channels.storageChannel);
     const roles = await this.rolesByKey(state);
     const updates = Object.keys(channelNames).filter(key => this.changesAllowed(channels[key], key, roles));
     const needsWrites = !state.ready || state.pending !== null || Object.values(roles).some(id => !id) || updates.length > 0;
@@ -186,30 +199,31 @@ export class DiscordSetup {
     // La ubicación y el intento de crear un rol se guardan antes de crear recursos.
     let storage = channels.storageChannel;
     if (!storage) {
-      storage = await this.createChannel('storageChannel', roles, this.topic(state));
+      storage = await this.createChannel('storageChannel', roles, this.marker('storageChannel'));
       channels.storageChannel = storage;
       this.storageId = storage.id;
     } else if (plan.updates.includes('storageChannel')) {
       await storage.permissionOverwrites.set(this.permissionsFor('storageChannel', roles), reason);
     }
+    storage = await new DiscordAdapter(this.guild, { storageChannel: storage.id }).storageChannel();
 
     // Un intento anterior puede haber creado el rol aunque Discord no confirmara la respuesta.
     if (state.pending && roles[state.pending]) {
       state.roles[state.pending] = roles[state.pending];
       state.pending = null;
-      await storage.setTopic(this.topic(state), reason);
+      await this.saveState(storage, state);
     }
     const roleKeys = Object.keys(roleNames).filter(key => key !== state.pending);
     if (state.pending) roleKeys.unshift(state.pending);
     for (const key of roleKeys) {
       if (roles[key]) continue;
       state.pending = key;
-      await storage.setTopic(this.topic(state), reason);
+      await this.saveState(storage, state);
       const role = await this.guild.roles.create({ name: roleNames[key], permissions: [], reason });
       roles[key] = role.id;
       state.roles[key] = role.id;
       state.pending = null;
-      await storage.setTopic(this.topic(state), reason);
+      await this.saveState(storage, state);
     }
 
     for (const key of Object.keys(channelNames)) {
@@ -223,7 +237,7 @@ export class DiscordSetup {
     await new DiscordAdapter(this.guild, resources).validate();
     if (!state.ready) {
       state.ready = true;
-      await storage.setTopic(this.topic(state), reason);
+      await this.saveState(storage, state);
     }
     return resources;
   }

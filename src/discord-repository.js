@@ -1,12 +1,25 @@
 import { Repository } from './repository.js';
 import { UserError } from './domain.js';
+import { botMessages } from './discord-history.js';
 const PREFIX='THGM-JOURNAL/1\n';
 /** Append-only Discord journal; SQLite is only a disposable in-memory projection.
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */
 export class DiscordRepository extends Repository {
   constructor(getChannel,botId){super();this.getChannel=getChannel;this.botId=botId;this.sequence=0;this.tail=Promise.resolve();this.failed=false;}
-  async restore(){const channel=await this.getChannel();const events=[];let before;for(;;){const page=await channel.messages.fetch({limit:100,...(before?{before}:{})});if(!page.size)break;for(const m of page.values())if(m.author.id===this.botId&&m.content.startsWith(PREFIX))events.push(JSON.parse(m.content.slice(PREFIX.length)));before=[...page.keys()].reduce((a,b)=>BigInt(a)<BigInt(b)?a:b);if(page.size<100)break;}events.sort((a,b)=>a.seq-b.seq);for(const e of events){if(e.seq!==this.sequence+1)throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');this.apply(e);this.sequence=e.seq;}}
+  async restore() {
+    const channel = await this.getChannel();
+    const events = [];
+    for await (const message of botMessages(channel, this.botId, PREFIX)) {
+      events.push(JSON.parse(message.content.slice(PREFIX.length)));
+    }
+    events.sort((a, b) => a.seq - b.seq);
+    for (const event of events) {
+      if (event.seq !== this.sequence + 1) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
+      this.apply(event);
+      this.sequence = event.seq;
+    }
+  }
   apply(e){const {op,args}=e;switch(op){case 'accept':return super.accept(...args);case 'add':return super.add(...args);case 'main':return super.setMain(...args);case 'reported':return super.reported(...args);case 'panel':return super.savePanel(...args);default:throw new Error('Evento desconocido');}}
   commit(op, args, validate = () => {}) {
     const run = this.tail.then(async () => {

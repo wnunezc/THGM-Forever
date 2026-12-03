@@ -33,6 +33,7 @@ function fixture() {
       fetch: fetch(channels),
       async create(data) {
         const cache = new Map();
+        const messages = [];
         const channel = {
           id: String(nextId++), name: data.name, topic: data.topic, type: ChannelType.GuildText,
           isTextBased: () => true, isSendable: () => true,
@@ -50,7 +51,17 @@ function fixture() {
               }
             },
           },
-          async setTopic(topic) { this.topic = topic; },
+          messages: {
+            async fetch({ before, limit }) {
+              const page = messages.filter(message => !before || BigInt(message.id) < BigInt(before)).slice(-limit).reverse();
+              return new Map(page.map(message => [message.id, message]));
+            },
+          },
+          async send({ content }) {
+            const message = { id: String(nextId++), author: { id: botId }, content };
+            messages.push(message);
+            return message;
+          },
         };
         await channel.permissionOverwrites.set(data.permissionOverwrites ?? []);
         channels.set(channel.id, channel);
@@ -119,6 +130,38 @@ test('Una creación de rol confirmada por Discord se recupera tras perder la res
   assert.equal(f.roles.size, 4);
 });
 
+test('Retoma un canal y un rol de una instalación interrumpida guardada en el tema', async () => {
+  const f = fixture();
+  const existingRole = await f.guild.roles.create({ name: 'Aceptar Reglas', permissions: [] });
+  const legacy = { ready: false, pending: 'rulesRole', roles: {} };
+  const topic = `${f.setup.marker('storageChannel')}\n${JSON.stringify(legacy)}`;
+  const storage = await f.guild.channels.create({
+    name: 'thgm-registros', topic, permissionOverwrites: f.setup.permissionsFor('storageChannel', {}),
+  });
+  const plan = await f.setup.inspect();
+  assert.equal(plan.roles.rulesRole, existingRole.id);
+  const result = await f.setup.apply(plan.fingerprint);
+  assert.equal(result.storageChannel, storage.id);
+  assert.equal(result.rulesRole, existingRole.id);
+  assert.equal(storage.topic, topic);
+  assert.equal(f.roles.size, 4);
+  assert.equal(f.channels.size, 5);
+  assert.deepEqual(await new DiscordSetup(f.guild, f.botId).load(), result);
+});
+
+test('Recupera la configuración entre más de cien mensajes e ignora registros de otros autores', async () => {
+  const f = fixture();
+  const plan = await f.setup.inspect();
+  const result = await f.setup.apply(plan.fingerprint);
+  const storage = f.channels.get(result.storageChannel);
+  for (let index = 0; index < 101; index++) {
+    await storage.send({ content: 'THGM-JOURNAL/1\n{}' });
+  }
+  const foreign = await storage.send({ content: 'THGM-SETUP/1\n{}' });
+  foreign.author.id = '100000000000000003';
+  assert.deepEqual(await new DiscordSetup(f.guild, f.botId).load(), result);
+});
+
 test('El asistente requiere Gestionar canales para escribir y conserva canales ajenos', async () => {
   const f = fixture();
   f.me.permissions.remove(Permissions.ManageChannels);
@@ -145,6 +188,7 @@ test('Solo el administrador que abrió el plan puede aplicarlo desde Discord', a
     },
   }, async (_config, options) => { published = options.publish; });
   let response;
+  let applyingMessage;
   const interaction = {
     id: 'preview', user: { id: 'admin' },
     memberPermissions: new PermissionsBitField(setupPermissions),
@@ -158,11 +202,17 @@ test('Solo el administrador que abrió el plan puede aplicarlo desde Discord', a
     ...interaction,
     customId: response.components[0].toJSON().components[0].custom_id,
     isChatInputCommand: () => false, isButton: () => true,
-    deferUpdate: async () => {},
+    async update(payload) {
+      this.replied = true;
+      applyingMessage = payload;
+    },
   };
   await assert.rejects(wizard.handle({ ...confirm, user: { id: 'otro-admin' } }), /plan nuevo/);
   await assert.rejects(wizard.handle({ ...confirm, memberPermissions: new PermissionsBitField() }), /Necesitas/);
   await wizard.handle(confirm);
+  assert.match(applyingMessage.content, /Aplicando el plan/);
+  assert.deepEqual(applyingMessage.components, []);
+  assert.match(response.content, /THGM Forever está activo/);
   assert.equal(applied, 1);
   assert.equal(published, true);
   await assert.rejects(wizard.handle(confirm), /plan nuevo/);

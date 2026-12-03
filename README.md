@@ -50,7 +50,7 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 | `#thgm-avisos` | El bot y **THGM · Reclutadores**. |
 | `#thgm-registros` | El bot. El propietario y los administradores de Discord conservan su acceso por la jerarquía de permisos. |
 
-El cuarto rol que crea el asistente es **Personaje Registrado**. Si encuentra un canal o rol ajeno con el mismo nombre, detiene el plan para preservar ese recurso. Conserva los temas de los canales gestionados y el historial de `#thgm-registros`.
+El cuarto rol que crea el asistente es **Personaje Registrado**. Si encuentra un canal o rol ajeno con el mismo nombre, detiene el plan para preservar ese recurso. Si la instalación se interrumpe, abre de nuevo `/thgm-configurar` para retomar desde el último avance guardado. Conserva los temas de los canales gestionados y los mensajes de `#thgm-registros`.
 
 ### 2.4. Comprobar con una cuenta de jugador
 

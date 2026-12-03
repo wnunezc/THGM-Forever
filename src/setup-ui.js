@@ -45,13 +45,18 @@ export class SetupUI {
     if (action !== 'confirm') throw new UserError('Acción de instalación desconocida.');
     this.applying = true;
     try {
-      await interaction.deferUpdate();
+      await interaction.update({ content: 'Aplicando el plan de THGM Forever…', components: [] });
       const resources = this.legacyResources ?? await this.setup.apply(plan.fingerprint);
       await this.activate(resources, { publish: true });
       await interaction.editReply({
         content: `THGM Forever está activo. Panel de reglas en <#${resources.rulesChannel}> y panel de inscripción en <#${resources.registrationChannel}>. Publica el texto de tus reglas en el canal de reglas.`,
         components: [],
       });
+    } catch (error) {
+      if (!interaction.replied) throw error;
+      if (!(error instanceof UserError)) console.error('Instalación:', error.message);
+      const message = error instanceof UserError ? error.message : 'La instalación se interrumpió. Ejecuta /thgm-configurar para reanudarla.';
+      await interaction.editReply({ content: `⚠️ ${message}`, components: [] });
     } finally {
       this.applying = false;
     }

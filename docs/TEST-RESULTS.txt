@@ -136,3 +136,10 @@ Asistente de instalación dentro de Discord
 - npm.cmd test pasó 26 pruebas sin omisiones. Las cinco añadidas cubren arranque con token e ID, permisos y segunda ejecución sin duplicados, recuperación de un rol tras pérdida de respuesta, protección de recursos ajenos y confirmación restringida.
 - docker compose config --quiet pasó. La construcción de la imagen sigue pendiente porque el daemon local no estaba disponible.
 - Faltan la prueba real en un servidor de Discord y la selección de alojamiento permanente. El modo de instalación guiada solo requiere token e ID del servidor en el entorno.
+
+Reanudación del asistente de instalación del 3 de diciembre de 2026
+
+- El bot alojado en Northflank se conectó a Discord. La captura del laboratorio mostró que el asistente publicó el plan y creó el canal de registros. Un segundo clic recibió la respuesta «Ya se está aplicando un plan».
+- Se corrigieron las escrituras repetidas en el tema del canal. Discord aplica un límite específico a esas ediciones. Los avances posteriores se guardan como mensajes del bot en el canal privado. El historial de personajes conserva su formato.
+- npm.cmd run check pasó. npm.cmd test pasó 28 pruebas sin omisiones. La cobertura añadida verifica la recuperación de una instalación interrumpida con estado en el tema, la búsqueda del estado más allá de cien mensajes y el filtro por autor.
+- La prueba de reanudación con la nueva versión en Discord queda pendiente.
