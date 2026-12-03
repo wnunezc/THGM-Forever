@@ -63,7 +63,7 @@ Para habilitar escritura en canales protegidos con una versión anterior, selecc
 ### 2.4. Comprobar con una cuenta de jugador
 
 1. Antes de aceptar las reglas, confirma que la cuenta puede ver el canal de reglas. El canal de inscripción y los canales protegidos deben estar ocultos.
-2. Pulsa **Aceptar reglas**. Debe aparecer el canal de inscripción. Los demás canales protegidos se habilitan tras registrar un personaje.
+2. Pulsa **Aceptar reglas**. En la confirmación privada, pulsa **Ir a inscripción** para abrir el canal. Los demás canales protegidos se habilitan tras registrar un personaje.
 3. Registra un personaje de prueba. Comprueba el apodo y el acceso a los canales que elegiste proteger.
 4. Reinicia el bot y verifica **Ver mis personajes**. Vuelve a abrir `/thgm-configurar` y verifica que reconoce los recursos existentes. [Pruebas de aceptación A01–A16](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
 

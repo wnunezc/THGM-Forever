@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
+import { ButtonStyle, ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { attachBot } from '../src/bot.js';
 import { DiscordSetup } from '../src/setup.js';
 import { SetupUI } from '../src/setup-ui.js';
@@ -195,8 +195,16 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
   const [playerA, playerB] = await Promise.all([player(app, a), player(app, b)]);
   assert.match((await playerA.accept({ guildId: b.guild.id })).content, /Use the current panel/);
   assert.ok(!b.member.roles.cache.has(b.resources.rulesRole));
-  assert.match(await playerA.accept(), /Reglas aceptadas/);
-  assert.match(await playerB.accept(), /Rules accepted/);
+  const acceptedA = await playerA.accept();
+  const acceptedB = await playerB.accept();
+  assert.match(acceptedA.content, /Reglas aceptadas/);
+  assert.match(acceptedB.content, /Rules accepted/);
+  for (const [server, response, label] of [[a, acceptedA, 'Ir a inscripción'], [b, acceptedB, 'Go to registration']]) {
+    const [link] = response.components[0].toJSON().components;
+    assert.equal(link.style, ButtonStyle.Link);
+    assert.equal(link.label, label);
+    assert.equal(link.url, `https://discord.com/channels/${server.guild.id}/${server.resources.registrationChannel}`);
+  }
   const [registerA, registerB] = await Promise.all([playerA.register('Zorro', 'Verde'), playerB.register('Zorro', 'Verde')]);
   assert.match(registerA.content, /Personaje registrado/);
   assert.match(registerB.content, /Character registered/);

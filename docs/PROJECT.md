@@ -68,7 +68,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 
 ## Flujo de pasarela
 
-1. Leer las seis normas publicadas por el bot y pulsar **Aceptar reglas** en el mismo mensaje. El bot asigna la etiqueta y habilita el canal de inscripción mediante los permisos configurados.
+1. Leer las seis normas publicadas por el bot y pulsar **Aceptar reglas**. El bot asigna la etiqueta, habilita el canal de inscripción y devuelve una confirmación privada con el botón **Ir a inscripción**.
 2. Registrar personaje: raza → clase → función → profesiones opcionales → modal de nombre/apellido → vista previa → confirmar.
 3. Guardar evento en Discord antes de aplicar roles; asignar etiqueta registrada y rol técnico cuando hay ambas condiciones; modificar apodo del principal.
 4. En una instalación anterior con canal de avisos configurado, publicar el aviso a reclutadores y reintentar si falla.
@@ -81,7 +81,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 |---|---|---|
 | A01 | Ejecutar `/thgm-start` y confirmar `/thgm-configurar` dentro de `#thgm-commands` | Orden correcto, autorización del instalador, hasta 4 canales y 5 roles incluidos los del instalador, 2 paneles e idioma elegido. Una segunda ejecución y un reinicio conservan los recursos. |
 | A02 | Cuenta normal sin roles | Solo normas/públicos previstos |
-| A03 | Aceptar | Etiqueta y acceso inscripción, básicos ocultos |
+| A03 | Aceptar y pulsar **Ir a inscripción** | Se asigna el rol, el botón abre el canal configurado y los canales protegidos siguen ocultos |
 | A04 | Orco/Brujo/DPS y nombre de dos partes | Menús/confirmación privados y correctos |
 | A05 | Confirmar | Apodo, ambas etiquetas y acceso de lectura y escritura a los canales seleccionados. Los avisos solo se prueban en instalaciones anteriores que tengan canal configurado. |
 | A06 | Registrar mismo nombre otra cuenta | Rechazo sin segundo registro |

@@ -9,7 +9,7 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Funcionalidad | Estado verificable |
 |---|---|
 | Asistente de instalación en Discord | La elección de idioma en un clic, la respuesta a botones repetidos y el nombre configurable de la hermandad pasaron pruebas automatizadas. Queda pendiente verificar el formulario de nombre en Discord. |
-| Aceptación de reglas y acceso condicionado al registro de un personaje | El rol de acceso habilita visibilidad y escritura en canales seleccionados. La actualización de canales protegidos antes del cambio y la participación en foros se probaron con dobles. Queda pendiente validar los permisos en Discord. |
+| Aceptación de reglas y acceso condicionado al registro de un personaje | El usuario confirmó la escritura en los canales protegidos. El botón de inscripción se serializó y comprobó con dobles de dos servidores. Queda pendiente probar el botón en Discord. |
 | Registro privado, personaje principal, apodo, duplicados y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las fichas legibles, los permisos del rol Reclutadores y la conversión del historial se verificaron con dobles. Queda pendiente confirmar las fichas y los permisos en Discord. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Varios servidores con una instancia | Probado con dos servidores simulados, la misma cuenta, registros simultáneos y recuperación tras reiniciar. Queda pendiente la comprobación en dos servidores reales. |

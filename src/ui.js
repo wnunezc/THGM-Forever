@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, escapeMarkdown } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, channelLink, escapeMarkdown } from 'discord.js';
 import { guildNameLimit, UserError } from './domain.js';
 import { catalogLabel } from './i18n.js';
 import { guildRules } from './rules.js';
@@ -186,8 +186,13 @@ export class RegistrationUI {
       if (!member) throw new UserError('No se encontró tu cuenta en este servidor.');
       if (action === 'accept') {
         await this.service.accept(member);
-        return interaction.editReply(this.t('✅ Reglas aceptadas. Ya puedes registrar tu personaje en el canal de inscripción.',
-          '✅ Rules accepted. You can now register your character in the registration channel.'));
+        const registrationLink = new ButtonBuilder().setStyle(ButtonStyle.Link)
+          .setLabel(this.t('Ir a inscripción', 'Go to registration'))
+          .setURL(channelLink(this.config.registrationChannel, this.config.guildId));
+        return interaction.editReply({
+          content: this.t('✅ Reglas aceptadas. Ya puedes registrar tu personaje.', '✅ Rules accepted. You can now register your character.'),
+          components: [row(registrationLink)],
+        });
       }
       if (!member.roles.cache.has(this.config.rulesRole)) throw new UserError('Primero debes aceptar las reglas.');
       if (this.drafts.get(key)?.busy) throw new UserError('El registro se está procesando. Espera un momento.');

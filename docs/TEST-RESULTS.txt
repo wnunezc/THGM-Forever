@@ -194,3 +194,8 @@ Escritura en los canales protegidos del 3 de diciembre de 2026
 - npm.cmd run check pasó. npm.cmd test ejecutó 44 pruebas y todas pasaron.
 - Se comprobó que se puede seleccionar un canal protegido previamente, que el rol de acceso recibe Enviar mensajes y que también recibe permiso para responder en foros. Se verificó que los planes antiguos conservan el alcance anterior y que los permisos de emojis externos de otros roles no se modifican.
 - Queda pendiente verificar el acceso y la escritura en Discord con una cuenta de jugador.
+
+Acceso directo a inscripción del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 44 pruebas y todas pasaron.
+- Tras aceptar las reglas, la prueba comprueba el botón de enlace en español e inglés y la URL del canal de inscripción de cada servidor. Queda pendiente abrirlo en el cliente real de Discord.
