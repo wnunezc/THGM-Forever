@@ -609,3 +609,40 @@ test('La protección modifica solo el bit de visibilidad para roles existentes',
   const result = restrictedVisibility(channel, f.guild.id, new Map());
   assert.deepEqual(result.find(entry => entry.id === 'existing'), { id: 'existing', type: OverwriteType.Role, allow: Permissions.AttachFiles, deny });
 });
+
+test('Renueva el acceso de un canal protegido y permite participar en foros', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const { channel, state } = await installer.start(member.id);
+  const formerRole = await f.guild.roles.create({ name: 'Tartaro', permissions: [] });
+  const text = await f.guild.channels.create({ name: 'busco-grupo', permissionOverwrites: [
+    { id: formerRole.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel, Permissions.UseExternalEmojis] },
+  ] });
+  const forum = await f.guild.channels.create({ name: 'guias', type: ChannelType.GuildForum });
+  const outside = await f.guild.channels.create({ name: 'fuera-del-plan' });
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const choices = { guildName: 'Tártaro', language: 'es', installLanguage: 'es', placements };
+  const formerPlan = await installer.prepare(channel, state, member, { ...choices, selected: [text.id] });
+  delete formerPlan.allowWriting;
+  const { accessRole } = await installer.apply(channel, state, member, formerPlan);
+
+  const overwrites = text.permissionOverwrites.cache;
+  assert.ok(overwrites.get(accessRole).allow.has(Permissions.ViewChannel));
+  assert.ok(!overwrites.get(accessRole).allow.has(Permissions.SendMessages));
+  overwrites.get(accessRole).deny.add(Permissions.SendMessages);
+  const plan = await installer.prepare(channel, state, member, { ...choices, selected: [text.id, forum.id] });
+  assert.deepEqual(Object.keys(plan.targets), [text.id, forum.id]);
+  await installer.apply(channel, state, member, plan);
+
+  assert.ok(overwrites.get(f.guild.id).deny.has(Permissions.ViewChannel));
+  assert.ok(overwrites.get(accessRole).allow.has([Permissions.ViewChannel, Permissions.SendMessages]));
+  assert.ok(!overwrites.get(accessRole).deny.has(Permissions.SendMessages));
+  assert.ok(!overwrites.get(accessRole).allow.has(Permissions.SendMessagesInThreads));
+  assert.ok(overwrites.get(formerRole.id).allow.has(Permissions.UseExternalEmojis));
+  assert.ok(!overwrites.get(formerRole.id).allow.has(Permissions.ViewChannel));
+  assert.ok(forum.permissionOverwrites.cache.get(accessRole).allow.has([
+    Permissions.ViewChannel, Permissions.SendMessages, Permissions.SendMessagesInThreads,
+  ]));
+  assert.equal(outside.permissionOverwrites.cache.size, 0);
+});

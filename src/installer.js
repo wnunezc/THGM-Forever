@@ -319,7 +319,7 @@ export class Installer {
     const placements = state.ready ? state.placements : choices.placements;
     const rules = placements.rulesChannel?.existing;
     const eligibleIds = new Set((await this.existingChoices(channel, state, rules)).map(item => item.id));
-    const selected = [...new Set(choices.selected)].filter(id => !(state.protected ?? []).includes(id));
+    const selected = [...new Set(choices.selected)];
     if (selected.some(id => !eligibleIds.has(id))) throw new UserError('Un canal seleccionado ya no está disponible.');
     const targets = {};
     for (const id of selected) {
@@ -341,7 +341,7 @@ export class Installer {
         throw new UserError('El canal de reglas existente debe ser visible para nuevos miembros y estar disponible para el bot.');
       }
     }
-    return { guildName, language, installLanguage: choices.installLanguage, placements, targets };
+    return { guildName, language, installLanguage: choices.installLanguage, placements, targets, allowWriting: true };
   }
 
   async apply(channel, state, member, plan) {
@@ -371,6 +371,13 @@ export class Installer {
         [this.botId, OverwriteType.Member], [state.installerId, OverwriteType.Member],
         [state.roles.accessRole, OverwriteType.Role],
       ]));
+      if (config.allowWriting) {
+        const access = entries.find(entry => entry.id === state.roles.accessRole);
+        const forumOrMedia = target.type === ChannelType.GuildForum || target.type === ChannelType.GuildMedia;
+        const writing = forumOrMedia ? P.SendMessages | P.SendMessagesInThreads : P.SendMessages;
+        access.allow |= writing;
+        access.deny &= ~writing;
+      }
       const actual = signature(target.permissionOverwrites.cache.values());
       if (signature(entries) === actual) continue;
       if (actual !== expected) throw new UserError('Cambió un canal seleccionado. Revisa su configuración antes de reanudar.');

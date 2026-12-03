@@ -42,7 +42,7 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 1. Escribe `/thgm-start` en un canal de texto con una cuenta que tenga **Gestionar canales** y **Gestionar roles**. El bot prepara `#thgm-commands` y los dos canales de almacenamiento interno, asigna `thgm-installer-user` y te da el enlace al canal de comandos.
 2. Dentro de `#thgm-commands`, escribe `/thgm-configurar`. Elige **Español** o **English** una sola vez para el asistente y el bot. Pulsa **Ingresar nombre** y escribe el nombre de tu hermandad de WoW Forever.
 3. Para cada canal, elige una categoría o **Sin categoría**. También puedes seleccionar un canal de reglas existente que sea visible para los nuevos miembros.
-4. Selecciona los canales existentes que quieres proteger y pulsa **Revisar plan**. Si confirmas **Aplicar y publicar**, en esos canales se reserva **Ver canal** para el instalador, el bot y quienes obtengan el rol nuevo de acceso. El propietario y los administradores conservan acceso por los permisos propios de Discord.
+4. Selecciona los canales existentes que quieres proteger y pulsa **Revisar plan**. Al pulsar **Aplicar y publicar**, el instalador, el bot y el rol de acceso pueden ver los canales seleccionados. El rol de acceso también puede enviar mensajes y responder en foros y canales multimedia. Discord conserva el acceso del propietario y de quienes tienen **Administrador**.
 5. El bot publica el reglamento completo en el canal de reglas elegido, junto con el botón **Aceptar reglas**. Si el panel ya existe, actualiza el mismo mensaje cuando cambia el reglamento.
 
 | Español / Inglés | Responsabilidad |
@@ -57,6 +57,8 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 Los roles nuevos son **Aceptar Reglas**, **Personaje Registrado**, **Acceso básico** y **Reclutadores**, o sus equivalentes en inglés. Si la instalación se interrumpe, vuelve a `#thgm-commands` y abre `/thgm-configurar` para reanudar el plan guardado. Los canales internos conceden acceso explícito solo al bot. Discord permite al propietario y a quienes tienen **Administrador** ver los canales privados. Conserva los mensajes de ambos canales internos. [Permisos de Discord](https://docs.discord.com/developers/topics/permissions)
 
 En una instalación activa, abre `/thgm-configurar`, pulsa **Cambiar nombre** si ya hay uno guardado y confirma el plan con **Aplicar y publicar**. El bot guarda el nombre y actualiza los paneles de reglas e inscripción.
+
+Para habilitar escritura en canales protegidos con una versión anterior, selecciónalos de nuevo en `/thgm-configurar` y confirma el plan. El asistente aplica los permisos únicamente a los canales elegidos.
 
 ### 2.4. Comprobar con una cuenta de jugador
 

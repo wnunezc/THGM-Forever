@@ -188,3 +188,9 @@ Varios servidores con una instancia del 3 de diciembre de 2026
 - npm.cmd run check pasó. npm.cmd test ejecutó 43 pruebas, todas aprobadas. docker compose config --quiet pasó.
 - La prueba de integración simuló una conexión, dos servidores activos y el mismo usuario con el mismo personaje en ambos. Verificó los comandos al añadir la aplicación, el rechazo de un panel de otro servidor, los roles, el aislamiento de las fichas y la recuperación después de reiniciar.
 - Queda pendiente verificar dos servidores reales con Northflank.
+
+Escritura en los canales protegidos del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 44 pruebas y todas pasaron.
+- Se comprobó que se puede seleccionar un canal protegido previamente, que el rol de acceso recibe Enviar mensajes y que también recibe permiso para responder en foros. Se verificó que los planes antiguos conservan el alcance anterior y que los permisos de emojis externos de otros roles no se modifican.
+- Queda pendiente verificar el acceso y la escritura en Discord con una cuenta de jugador.

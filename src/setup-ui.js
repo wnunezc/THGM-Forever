@@ -287,8 +287,11 @@ export class SetupUI {
       say(s, 'Canales que decides proteger', 'Channels you chose to protect') + ' — ' + (channels || say(s, 'Ninguno', 'None'))
         + (ids.length > 20 ? ' +' + (ids.length - 20) : ''),
       ...(ids.length ? [say(s,
-        'Al confirmar, eliges reservar Ver canal en esos canales al rol de acceso nuevo, al instalador y al bot. Discord permite el acceso al propietario y a los administradores.',
-        'By confirming, you choose to reserve View Channel in those channels for the new access role, the installer, and the bot. Discord allows access to the owner and administrators.')] : []),
+        'La visibilidad se reserva al rol de acceso, al instalador y al bot. Discord conserva el acceso del propietario y de Administrador.',
+        'The access role, the installer, and the bot can view these channels. Discord preserves access for the owner and administrators.')] : []),
+      ...(ids.length && s.plan.allowWriting ? [say(s,
+        'El rol de acceso podrá enviar mensajes y responder en foros y canales multimedia.',
+        'The access role can send messages and reply in forum and media channels.')] : []),
       ...(s.recovering ? [say(s, 'Puedes reanudar el plan que quedó pendiente.', 'You can resume the pending plan.')] : []),
     ];
     return { content: lines.join('\n'), allowedMentions: { parse: [] },
