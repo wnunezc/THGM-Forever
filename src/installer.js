@@ -1,7 +1,7 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
 import { DiscordAdapter, botChannelPermissions } from './discord-adapter.js';
 import { botMessages } from './discord-history.js';
-import { UserError } from './domain.js';
+import { cleanGuildName, UserError } from './domain.js';
 
 export const installerPermissions = P.ManageChannels | P.ManageRoles;
 export const commandsName = 'thgm-commands';
@@ -273,6 +273,7 @@ export class Installer {
     if (!state?.ready) return null;
     return { ...state.channels, ...state.roles, commandsChannel: channel.id, installerId: state.installerId,
       databaseChannel: state.databaseChannelId,
+      ...(state.guildName ? { guildName: state.guildName } : {}),
       language: state.language, recruitmentChannel: null, recruiterRole: null };
   }
 
@@ -314,6 +315,7 @@ export class Installer {
     const me = await this.bot();
     const language = state.language ?? choices.language;
     if (!Object.hasOwn(resourceNames, language)) throw new UserError('Selecciona un idioma de funcionamiento.');
+    const guildName = cleanGuildName(choices.guildName ?? state.guildName);
     const placements = state.ready ? state.placements : choices.placements;
     const rules = placements.rulesChannel?.existing;
     const eligibleIds = new Set((await this.existingChoices(channel, state, rules)).map(item => item.id));
@@ -339,7 +341,7 @@ export class Installer {
         throw new UserError('El canal de reglas existente debe ser visible para nuevos miembros y estar disponible para el bot.');
       }
     }
-    return { language, installLanguage: choices.installLanguage, placements, targets };
+    return { guildName, language, installLanguage: choices.installLanguage, placements, targets };
   }
 
   async apply(channel, state, member, plan) {
@@ -357,6 +359,9 @@ export class Installer {
       state.roles ??= {};
       state.channels ??= {};
       await this.save(configChannel, state);
+    } else if (!oldPlan.guildName && plan.guildName) {
+      oldPlan.guildName = cleanGuildName(plan.guildName);
+      await this.save(configChannel, state);
     }
     const config = state.pendingPlan;
     if (!state.ready) await this.provision(configChannel, state, config);
@@ -373,6 +378,7 @@ export class Installer {
     }
     Object.assign(state, {
       ready: true, language: config.language, installLanguage: config.installLanguage, placements: config.placements,
+      guildName: config.guildName ?? state.guildName,
       protected: [...new Set([...(state.protected ?? []), ...Object.keys(config.targets)])], pendingPlan: null,
     });
     await this.save(configChannel, state);

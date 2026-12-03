@@ -57,7 +57,7 @@ flowchart TD
 
 ## Modelo de persistencia
 
-El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-config`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela guarda la aceptación de reglas y las referencias de paneles en `THGM-OPERATIONS/1` en `#thgm-database`. Ahí también guarda los eventos de personajes en un journal identificado por el ID del canal de registros.
+El asistente guarda la identidad del instalador, el nombre de la hermandad, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-config`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. El nombre se aplica a los paneles de reglas e inscripción y prevalece sobre `GUILD_NAME` al confirmar el plan. La pasarela guarda la aceptación de reglas y las referencias de paneles en `THGM-OPERATIONS/1` en `#thgm-database`. Ahí también guarda los eventos de personajes en un journal identificado por el ID del canal de registros.
 
 Al actualizar una instalación de `/thgm-start`, el bot crea los dos canales internos y verifica su privacidad. Copia la configuración y los eventos desde `#thgm-commands` y las versiones técnicas de registros anteriores a sus destinos antes de editar los mensajes originales. Una copia existente se compara con el origen para reanudar el traslado. La cola publica una ficha legible por personaje y reconoce las que ya se publicaron o convirtieron. El rol Reclutadores recibe acceso al canal de registros después de la conversión. [Edición de mensajes en Discord](https://docs.discord.com/developers/resources/message#edit-message)
 

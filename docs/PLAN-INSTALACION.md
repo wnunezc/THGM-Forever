@@ -3,7 +3,7 @@
 ## Alcance autorizado
 
 - `/thgm-start` habilita el acceso al canal de comandos para un instalador con Gestionar canales y Gestionar roles. Los cambios se autorizan desde ese canal con el rol y la identidad del instalador.
-- `/thgm-configurar` pide una sola elección de idioma para el asistente y el bot. Después solicita la ubicación de los canales y los canales existentes que el instalador decide proteger.
+- `/thgm-configurar` pide una sola elección de idioma para el asistente y el bot, y el nombre de la hermandad. Después solicita la ubicación de los canales y los canales existentes que el instalador decide proteger.
 - El bot crea `#thgm-config` para la configuración y `#thgm-database` para los eventos técnicos. Ambos canales conceden acceso explícito solo al bot. El canal de comandos aloja el asistente, el canal privado de registros muestra las fichas a Reclutadores y el formulario se muestra en privado a cada jugador.
 - La vista previa pide confirmación expresa para exigir el ingreso nuevo en los canales seleccionados. Esa acción afecta únicamente a Ver canal y exceptúa al instalador. Discord conserva la excepción incorporada del propietario y de Administrador.
 

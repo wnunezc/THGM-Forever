@@ -2,13 +2,13 @@
 
 ## Propósito
 
-THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. La versión `0.2.0-alpha` cubre la pasarela de ingreso de una Guild. La Guild y la facción se configuran por instancia. Un administrador delegado inicia con `/thgm-start` y continúa con `/thgm-configurar`.
+THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. La versión `0.2.0-alpha` cubre la pasarela de ingreso de una Guild. El administrador configura su nombre en Discord y la facción se define en el entorno del bot. Un administrador delegado inicia con `/thgm-start` y continúa con `/thgm-configurar`.
 
 ## Estado al 3 de diciembre de 2026
 
 | Funcionalidad | Estado verificable |
 |---|---|
-| Asistente de instalación en Discord | El laboratorio mostró el selector anterior y un aviso de interacción fallida. La elección de idioma en un clic y la respuesta a botones repetidos pasaron pruebas automatizadas y quedan pendientes de verificar en Discord. |
+| Asistente de instalación en Discord | La elección de idioma en un clic, la respuesta a botones repetidos y el nombre configurable de la hermandad pasaron pruebas automatizadas. Queda pendiente verificar el formulario de nombre en Discord. |
 | Aceptación de reglas y acceso condicionado al registro de un personaje | El panel incluye el reglamento completo y se actualiza en el mismo mensaje. La publicación y los permisos se probaron con dobles. Queda pendiente confirmar la vista en Discord. |
 | Registro privado, personaje principal, apodo, duplicados y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las fichas legibles, los permisos del rol Reclutadores y la conversión del historial se verificaron con dobles. Queda pendiente confirmar las fichas y los permisos en Discord. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |

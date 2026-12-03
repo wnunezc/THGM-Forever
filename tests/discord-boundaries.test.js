@@ -14,9 +14,13 @@ test('El panel muestra las seis normas, el ejemplo de apodo y el botón de acept
     ['es', 'Aceptar reglas', /Cambiá tu apodo al entrar/],
     ['en', 'Accept rules', /Update your nickname when you join/],
   ]) {
-    const ui = new RegistrationUI({ language, registrationChannel }, {}, {}, {});
+    const guildName = 'Los Guardianes';
+    const ui = new RegistrationUI({ language, registrationChannel, guildName }, {}, {}, {});
     const panel = ui.panel('rules');
-    const { description } = panel.embeds[0].toJSON();
+    const { description, title } = panel.embeds[0].toJSON();
+    assert.equal(title, '📜 Los Guardianes — ' + (language === 'en' ? 'Rules' : 'Reglas'));
+    assert.ok(description.includes('**Los Guardianes**'));
+    assert.match(ui.panel('registration').embeds[0].toJSON().title, /Los Guardianes/);
     assert.deepEqual([...description.matchAll(/^(\d)\. \*\*/gm)].map(match => match[1]), ['1', '2', '3', '4', '5', '6']);
     assert.match(description, finalRule);
     assert.ok(description.includes('`#addons`'));
@@ -48,7 +52,7 @@ test('Actualiza el panel de normas publicado y omite la edición si ya está al 
     },
   };
   const repo = { panel: () => original.id, async savePanel() { assert.fail('El ID publicado debe conservarse'); } };
-  const config = { guildId: 'guild', rulesChannel: 'rules-channel', registrationChannel: 'registration-channel' };
+  const config = { guildId: 'guild', guildName: 'Tártaro', rulesChannel: 'rules-channel', registrationChannel: 'registration-channel' };
   const ui = new RegistrationUI(config, repo, {}, discord);
   assert.equal(await ui.publish('rules', { onlyIfChanged: true }), original.id);
   assert.match(original.embeds[0].description, /Tratemos a todos con respeto/);

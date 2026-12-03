@@ -1,8 +1,9 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, StringSelectMenuBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, LabelBuilder, MessageFlags,
+  ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, escapeMarkdown,
 } from 'discord.js';
-import { channelKeys, resourceNames } from './installer.js';
-import { UserError } from './domain.js';
+import { channelKeys, installerPermissions, resourceNames } from './installer.js';
+import { cleanGuildName, guildNameLimit, UserError } from './domain.js';
 import { userMessage } from './i18n.js';
 
 const lifetime = 15 * 60 * 1000;
@@ -69,6 +70,19 @@ export class SetupUI {
         return await interaction.editReply(this.render());
       }
 
+      if (action === 'guild-name' && interaction.isButton() &&
+          (session.stage === 'guild-name' || (session.stage === 'protect' && session.configured))) {
+        if (!interaction.memberPermissions?.has(installerPermissions)) {
+          throw new UserError('Necesitas Gestionar canales y Gestionar roles.');
+        }
+        const roles = interaction.member?.roles;
+        const isInstaller = Array.isArray(roles) ? roles.includes(session.installerRole) : roles?.cache.has(session.installerRole);
+        if (!isInstaller) throw new UserError('Este comando está reservado al instalador autorizado.');
+        return await interaction.showModal(this.guildNameModal(session));
+      }
+      if (action === 'save-guild-name' && (!interaction.isModalSubmit() || !interaction.isFromMessage())) {
+        throw new UserError('Selección inválida.');
+      }
       await interaction.deferUpdate();
       const authorized = await this.authorize(interaction);
       if (action === 'cancel' && interaction.isButton()) {
@@ -95,6 +109,9 @@ export class SetupUI {
       const language = this.session?.installLanguage ?? 'es';
       const text = userMessage(language, error);
       if (!interaction.deferred && !interaction.replied) throw error;
+      if (action === 'save-guild-name' && error instanceof UserError) {
+        return await interaction.followUp({ content: '⚠️ ' + text, flags: MessageFlags.Ephemeral });
+      }
       await interaction.editReply({ content: '⚠️ ' + text, components: [] });
       if (this.session?.userId === interaction.user.id && this.session.channelId === interaction.channelId) this.session = null;
     } finally {
@@ -109,16 +126,19 @@ export class SetupUI {
   createSession(interaction, state) {
     const session = {
       id: interaction.id, userId: interaction.user.id, channelId: interaction.channelId,
+      installerRole: state.installerRole, guildName: state.guildName,
       expiresAt: Date.now() + lifetime, language: state.language, installLanguage: state.installLanguage ?? state.language ?? 'es',
       placements: state.placements ?? {}, selected: new Set(), page: 0, location: 0, revision: 0, choices: [], stage: 'language',
     };
     if (state.pendingPlan) {
       session.installLanguage = state.pendingPlan.installLanguage ?? state.pendingPlan.language;
-      session.stage = 'review';
-      session.plan = state.pendingPlan;
+      session.guildName = state.pendingPlan.guildName ?? session.guildName;
+      session.stage = session.guildName ? 'review' : 'guild-name';
+      session.plan = { ...state.pendingPlan, guildName: session.guildName };
       session.recovering = true;
-    } else if (state.ready) {
-      session.stage = 'protect';
+    }
+    if (state.ready) {
+      if (!state.pendingPlan) session.stage = session.guildName ? 'protect' : 'guild-name';
       session.configured = true;
     }
     return session;
@@ -135,13 +155,37 @@ export class SetupUI {
     return this.session.choices.slice(start, start + pageSize);
   }
 
+  customId(action) {
+    return 'thgm:setup:' + action + ':' + this.session.id + ':' + this.session.revision;
+  }
+
+  guildNameModal(session) {
+    const label = say(session, 'Nombre de la hermandad', 'Guild name');
+    const input = new TextInputBuilder().setCustomId('guild-name').setStyle(TextInputStyle.Short)
+      .setRequired(true).setMinLength(1).setMaxLength(guildNameLimit);
+    if (session.guildName) input.setValue(session.guildName);
+    return new ModalBuilder().setCustomId(this.customId('save-guild-name')).setTitle(label)
+      .addLabelComponents(new LabelBuilder().setLabel(label).setTextInputComponent(input));
+  }
+
   async advance(interaction, action, authorized) {
     const s = this.session;
     if (s.stage === 'language') {
       if (!interaction.isButton() || !['es', 'en'].includes(action)) throw new UserError('Selección inválida.');
       s.installLanguage = action;
       s.language = action;
-      s.stage = 'location';
+      s.stage = 'guild-name';
+      return;
+    }
+    if (action === 'save-guild-name' && (s.stage === 'guild-name' || (s.stage === 'protect' && s.configured))) {
+      s.guildName = cleanGuildName(interaction.fields.getTextInputValue('guild-name'));
+      if (s.recovering) {
+        s.plan = { ...s.plan, guildName: s.guildName };
+        s.stage = 'review';
+      } else if (s.stage === 'guild-name') {
+        s.stage = s.configured ? 'protect' : 'location';
+        if (s.configured) await this.loadChoices(authorized);
+      }
       return;
     }
     if (s.stage === 'location') {
@@ -169,7 +213,8 @@ export class SetupUI {
         s.page = Math.min(s.page + 1, Math.max(0, Math.ceil(s.choices.length / pageSize) - 1));
       } else if (action === 'review' && interaction.isButton()) {
         s.plan = await this.installer.prepare(authorized.channel, authorized.state, authorized.member, {
-          language: s.language, installLanguage: s.installLanguage, placements: s.placements, selected: [...s.selected],
+          guildName: s.guildName, language: s.language, installLanguage: s.installLanguage,
+          placements: s.placements, selected: [...s.selected],
         });
         s.stage = 'review';
       } else throw new UserError('Selección inválida.');
@@ -180,7 +225,7 @@ export class SetupUI {
 
   render() {
     const s = this.session;
-    const customId = action => 'thgm:setup:' + action + ':' + s.id + ':' + s.revision;
+    const customId = action => this.customId(action);
     const button = (action, es, en, style = ButtonStyle.Secondary, disabled = false) =>
       new ButtonBuilder().setCustomId(customId(action)).setLabel(say(s, es, en)).setStyle(style).setDisabled(disabled);
     const cancel = button('cancel', 'Cancelar', 'Cancel');
@@ -188,6 +233,12 @@ export class SetupUI {
       return {
         content: 'Idioma del asistente y del bot / Setup and bot language',
         components: [row(button('es', 'Español', 'Español', ButtonStyle.Primary), button('en', 'English', 'English', ButtonStyle.Primary), cancel)],
+      };
+    }
+    if (s.stage === 'guild-name') {
+      return {
+        content: say(s, 'Indica el nombre de tu hermandad de WoW Forever.', 'Enter the name of your WoW Forever guild.'),
+        components: [row(button('guild-name', 'Ingresar nombre', 'Enter name', ButtonStyle.Primary), cancel)],
       };
     }
     if (s.stage === 'location') {
@@ -209,6 +260,7 @@ export class SetupUI {
       controls.push(row(
         button('previous', 'Anterior', 'Previous', ButtonStyle.Secondary, s.page === 0),
         button('next', 'Siguiente', 'Next', ButtonStyle.Secondary, (s.page + 1) * pageSize >= s.choices.length),
+        ...(s.configured ? [button('guild-name', 'Cambiar nombre', 'Change name')] : []),
         button('review', 'Revisar plan', 'Review plan', ButtonStyle.Primary), cancel,
       ));
       return {
@@ -228,6 +280,7 @@ export class SetupUI {
     });
     const lines = [
       say(s, 'Revisa el plan antes de aplicar', 'Review the plan before applying'),
+      say(s, 'Hermandad', 'Guild') + ' — **' + escapeMarkdown(s.plan.guildName) + '**',
       ...(!s.configured ? placements : []),
       ...(!s.configured ? [say(s, 'Crear roles', 'Create roles') + ' — '
         + ['rulesRole', 'registeredRole', 'accessRole', 'recruitersAccessRole'].map(key => names[key]).join(', ')] : []),
@@ -238,6 +291,7 @@ export class SetupUI {
         'By confirming, you choose to reserve View Channel in those channels for the new access role, the installer, and the bot. Discord allows access to the owner and administrators.')] : []),
       ...(s.recovering ? [say(s, 'Puedes reanudar el plan que quedó pendiente.', 'You can resume the pending plan.')] : []),
     ];
-    return { content: lines.join('\n'), components: [row(button('confirm', 'Aplicar y publicar', 'Apply and publish', ButtonStyle.Success), cancel)] };
+    return { content: lines.join('\n'), allowedMentions: { parse: [] },
+      components: [row(button('confirm', 'Aplicar y publicar', 'Apply and publish', ButtonStyle.Success), cancel)] };
   }
 }

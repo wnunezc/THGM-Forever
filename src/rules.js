@@ -1,6 +1,5 @@
 export const guildRules = {
   es: [
-    '¡Bienvenido a Tártaro! Leé estas reglas antes de completar tu ingreso a la hermandad.',
     '1. **Tratemos a todos con respeto.** Las bromas están bien mientras todos estén cómodos. Evitá los insultos, el acoso y la discriminación, tanto en Discord como dentro del juego.',
     '2. **Si hay un problema, hablalo con calma.** Si no se resuelve, avisale por privado a un oficial. Evitá llevar la discusión al chat general o interrumpir una actividad.',
     '3. **Usá cada canal para lo que corresponde.** Evitá el spam y las menciones innecesarias. Durante mazmorras, raids y eventos, dejá que se escuchen las indicaciones por voz.',
@@ -10,7 +9,6 @@ export const guildRules = {
     'Por ejemplo, si en Discord sos Juan y tu personaje principal es Zorro De Jade, tu apodo tiene que quedar `Juan (Zorro De Jade)`.',
   ].join('\n\n'),
   en: [
-    'Welcome to Tártaro! Read these rules before completing your guild onboarding.',
     '1. **Treat everyone with respect.** Jokes are fine as long as everyone is comfortable. Avoid insults, harassment, and discrimination, both on Discord and in the game.',
     '2. **Talk calmly about any problems.** If the issue remains unresolved, contact an officer privately. Keep arguments out of general chat and avoid interrupting activities.',
     '3. **Use each channel for its intended purpose.** Avoid spam and unnecessary mentions. During dungeons, raids, and events, make sure everyone can hear instructions in voice chat.',

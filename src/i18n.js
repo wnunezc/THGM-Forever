@@ -11,6 +11,7 @@ El personaje ya está registrado.|This character is already registered.
 El personaje ya está registrado en este servidor.|This character is already registered in this server.
 Debes aceptar las reglas antes de registrar un personaje.|Accept the rules before registering a character.
 Nombre inválido.|Invalid name.
+Escribe un nombre de hermandad de entre 1 y 100 caracteres en una sola línea.|Enter a guild name between 1 and 100 characters on a single line.
 Los datos del registro cambiaron. Pulsa Corregir para actualizar la vista previa.|The registration details changed. Select Correct to update the preview.
 Personaje no encontrado.|Character not found.
 La sesión expiró. Pulsa Registrar personaje nuevamente.|This session expired. Select Register character again.

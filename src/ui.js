@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, escapeMarkdown } from 'discord.js';
-import { UserError } from './domain.js';
+import { guildNameLimit, UserError } from './domain.js';
 import { catalogLabel } from './i18n.js';
 import { guildRules } from './rules.js';
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
@@ -16,24 +16,31 @@ export class RegistrationUI {
   label(value) { return catalogLabel(this.config.language, value); }
 
   panel(kind) {
+    const titleName = [...this.config.guildName].slice(0, guildNameLimit).join('');
+    const guild = escapeMarkdown(titleName);
     if (kind === 'rules') {
       const registration = `<#${this.config.registrationChannel}>`;
+      const welcome = this.t(
+        `¡Bienvenido a **${guild}**! Leé estas reglas antes de completar tu ingreso a la hermandad.`,
+        `Welcome to **${guild}**! Read these rules before completing your guild onboarding.`,
+      );
       const next = this.t(
         `Cuando termines de leer, tocá **Aceptar reglas** y registrá tu personaje en ${registration}. El bot actualiza tu apodo al confirmar el registro del personaje principal.`,
         `When you finish reading, select **Accept rules** and register your character in ${registration}. The bot updates your nickname when you confirm your main character's registration.`,
       );
       return {
-        embeds: [embed(this.t('📜 THGM Forever — Reglas', '📜 THGM Forever — Rules'), this.t(guildRules.es, guildRules.en) + '\n\n' + next)],
+        embeds: [embed(`📜 ${titleName} — ${this.t('Reglas', 'Rules')}`, [welcome, this.t(guildRules.es, guildRules.en), next].join('\n\n'))],
         components: [row(button('accept', this.t('Aceptar reglas', 'Accept rules'), ButtonStyle.Success))],
+        allowedMentions: { parse: [] },
       };
     }
-    const guild = escapeMarkdown(this.config.guildName);
     return {
-      embeds: [embed(this.t('⚔️ THGM Forever — Gestión de personajes', '⚔️ THGM Forever — Character management'), this.t(
+      embeds: [embed(`⚔️ ${titleName} — ${this.t('Gestión de personajes', 'Character management')}`, this.t(
         `Bienvenido a **${guild}**. Registra tus personajes, consulta tus registros y selecciona tu personaje principal.`,
         `Welcome to **${guild}**. Register your characters, view them, and select your main character.`))],
       components: [row(button('start', this.t('Registrar personaje', 'Register character'), ButtonStyle.Success),
         button('list', this.t('Ver mis personajes', 'View my characters')))],
+      allowedMentions: { parse: [] },
     };
   }
 

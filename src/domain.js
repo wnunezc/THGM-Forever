@@ -1,6 +1,15 @@
 /** Pure domain rules. No Discord or database dependency. */
 export class UserError extends Error {}
 
+export const guildNameLimit = 100;
+export function cleanGuildName(value) {
+  const name = typeof value === 'string' ? value.normalize('NFC').trim() : '';
+  if (!name || name.length > guildNameLimit || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) {
+    throw new UserError('Escribe un nombre de hermandad de entre 1 y 100 caracteres en una sola línea.');
+  }
+  return name;
+}
+
 export function cleanName(value) {
   const s = String(value ?? '').normalize('NFC').trim();
   if (!/^[\p{L}][\p{L}\p{M}'’-]{0,23}$/u.test(s)) throw new UserError('Cada parte del nombre debe tener entre 1 y 24 letras (se permiten apóstrofes y guiones).');

@@ -241,7 +241,7 @@ test('Instala recursos en inglés y protege solamente los canales autorizados', 
   ] });
   const placements = { rulesChannel: { parent: category.id }, registrationChannel: { parent: category.id }, storageChannel: { parent: null } };
   const plan = await installer.prepare(channel, state, member, {
-    language: 'en', installLanguage: 'es', placements, selected: [existing.id],
+    guildName: 'Tártaro', language: 'en', installLanguage: 'es', placements, selected: [existing.id],
   });
   const config = await installer.apply(channel, state, member, plan);
   assert.equal(config.language, 'en');
@@ -315,13 +315,15 @@ test('Rechaza adoptar un canal interno existente que no creó el bot', async () 
   assert.equal(channel.permissionOverwrites.cache.size, 0);
 });
 
-test('Reanuda la instalación nueva después de una respuesta perdida al crear un rol', async () => {
+test('Reanuda un plan previo sin nombre después de una respuesta perdida al crear un rol', async () => {
   const f = fixture();
   const installer = new Installer(f.guild, f.botId);
   const member = f.createMember();
   const { channel, state } = await installer.start(member.id);
   const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
-  const plan = await installer.prepare(channel, state, member, { language: 'es', installLanguage: 'en', placements, selected: [] });
+  const plan = await installer.prepare(channel, state, member,
+    { guildName: 'Tártaro', language: 'es', installLanguage: 'en', placements, selected: [] });
+  delete plan.guildName;
   const create = f.guild.roles.create;
   f.guild.roles.create = async data => {
     await create(data);
@@ -331,13 +333,14 @@ test('Reanuda la instalación nueva después de una respuesta perdida al crear u
   f.guild.roles.create = create;
   const resumed = new Installer(f.guild, f.botId);
   const saved = await resumed.authorize(channel.id, member.id);
-  const resources = await resumed.apply(saved.channel, saved.state, saved.member, saved.state.pendingPlan);
+  const resources = await resumed.apply(saved.channel, saved.state, saved.member, { ...saved.state.pendingPlan, guildName: 'Tártaro' });
   assert.equal(f.roles.size, 5);
   assert.equal(f.channels.size, 6);
+  assert.equal(resources.guildName, 'Tártaro');
   assert.equal(f.roles.get(resources.rulesRole).name, 'Aceptar Reglas');
 });
 
-test('Una elección fija ambos idiomas y lleva a la ubicación del primer canal', async () => {
+test('El asistente guarda el nombre de la hermandad y lo puede cambiar sin reinstalar', async () => {
   const f = fixture();
   const installer = new Installer(f.guild, f.botId);
   const member = f.createMember();
@@ -345,11 +348,15 @@ test('Una elección fija ambos idiomas y lleva a la ubicación del primer canal'
   let activated;
   const wizard = new SetupUI(installer, async (resources, options) => { activated = { resources, options }; });
   let reply;
+  let modal;
+  let notice;
   const interaction = {
     id: '123', channelId: channel.id, commandName: 'thgm-configurar', user: { id: member.id },
+    member, memberPermissions: member.permissions,
     isChatInputCommand: () => true,
     async deferReply() { this.deferred = true; },
     async editReply(payload) { reply = payload; },
+    async showModal(payload) { modal = payload.toJSON(); },
   };
   await wizard.handle(interaction);
   assert.match(reply.content, /Idioma del asistente y del bot/);
@@ -361,7 +368,20 @@ test('Una elección fija ambos idiomas y lleva a la ubicación del primer canal'
       async deferUpdate() { this.deferred = true; },
     });
   };
+  const submitName = async value => wizard.handle({
+    ...interaction, isChatInputCommand: () => false, isButton: () => false, isModalSubmit: () => true, isFromMessage: () => true,
+    customId: modal.custom_id,
+    fields: { getTextInputValue(field) { assert.equal(field, 'guild-name'); return value; } },
+    async deferUpdate() { this.deferred = true; },
+    async followUp(payload) { notice = payload; },
+  });
   await click('en');
+  assert.match(reply.content, /name of your WoW Forever guild/);
+  await click('guild-name');
+  assert.equal(modal.title, 'Guild name');
+  await submitName('   ');
+  assert.match(notice.content, /Enter a guild name/);
+  await submitName(' Tártaro ');
   assert.match(reply.content, /Location for `#rules`/);
   await click('base');
   assert.match(reply.content, /Location for `#registration`/);
@@ -371,13 +391,41 @@ test('Una elección fija ambos idiomas y lleva a la ubicación del primer canal'
   assert.match(reply.content, /existing channels/);
   await click('review');
   assert.match(reply.content, /Basic Access/);
+  assert.match(reply.content, /Guild — \*\*Tártaro\*\*/);
   assert.equal(f.channels.size, 3);
   await click('confirm');
   assert.match(reply.content, /THGM Forever is active/);
+  assert.equal(activated.resources.guildName, 'Tártaro');
   assert.equal(activated.resources.language, 'en');
   assert.equal((await installer.authorize(channel.id, member.id)).state.installLanguage, 'en');
   assert.equal(activated.options.publish, true);
   assert.equal(f.channels.size, 6);
+  const first = await new Installer(f.guild, f.botId).load();
+  assert.equal(first.guildName, 'Tártaro');
+
+  interaction.id = '124';
+  await wizard.handle(interaction);
+  assert.match(reply.content, /existing channels/);
+  await click('guild-name');
+  assert.equal(modal.components[0].component.value, 'Tártaro');
+  await submitName('Los Guardianes');
+  await click('review');
+  await click('confirm');
+  assert.deepEqual(await new Installer(f.guild, f.botId).load(), { ...first, guildName: 'Los Guardianes' });
+  assert.equal(f.channels.size, 6);
+  assert.equal(f.roles.size, 5);
+
+  const { state } = await installer.authorize(channel.id, member.id);
+  delete state.guildName;
+  await installer.save(f.channels.get(state.configChannelId), state);
+  interaction.id = '125';
+  await wizard.handle(interaction);
+  assert.match(reply.content, /name of your WoW Forever guild/);
+  await click('guild-name');
+  await submitName('Tártaro');
+  await click('review');
+  await click('confirm');
+  assert.deepEqual(await new Installer(f.guild, f.botId).load(), first);
 });
 
 test('Confirma el clic antes de consultar permisos y responde en privado al repetirlo', async () => {
@@ -421,7 +469,7 @@ test('Confirma el clic antes de consultar permisos y responde en privado al repe
   await wizard.handle(duplicate);
   assert.match(replies[1].content, /Ese paso ya cambió/);
   assert.equal(replies[1].flags, MessageFlags.Ephemeral);
-  assert.match(panel.content, /Ubicación de `#normas`/);
+  assert.match(panel.content, /nombre de tu hermandad/);
 });
 
 test('La protección modifica solo el bit de visibilidad para roles existentes', () => {
