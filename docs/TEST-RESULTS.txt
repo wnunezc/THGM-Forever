@@ -182,3 +182,9 @@ Nombre de la hermandad del 3 de diciembre de 2026
 - npm.cmd run check pasó. npm.cmd test ejecutó 42 pruebas y todas pasaron.
 - Los dobles comprobaron la validación, el guardado, la recuperación tras reiniciar y el cambio de nombre en una instalación activa. También cubrieron reconfiguraciones y planes anteriores que aún no tenían nombre guardado.
 - Los paneles se serializaron con el nombre elegido en español e inglés. Queda pendiente comprobar el formulario y los paneles en Discord.
+
+Varios servidores con una instancia del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 43 pruebas, todas aprobadas. docker compose config --quiet pasó.
+- La prueba de integración simuló una conexión, dos servidores activos y el mismo usuario con el mismo personaje en ambos. Verificó los comandos al añadir la aplicación, el rechazo de un panel de otro servidor, los roles, el aislamiento de las fichas y la recuperación después de reiniciar.
+- Queda pendiente verificar dos servidores reales con Northflank.

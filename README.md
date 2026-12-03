@@ -18,6 +18,7 @@ El asistente de Discord creará los canales y roles del bot en un servidor vací
 2. En **Bot**, activa **Server Members Intent**. Obtén el token con **Reset Token** si hace falta. Guarda el token solo en el equipo que ejecutará el bot.
 3. En **Installation**, habilita **Guild Install**, elige **Discord Provided Link** y añade los scopes `bot` y `applications.commands`. Elige los permisos de esta tabla.
 4. Abre el enlace generado, pulsa **Añadir al servidor** y selecciona tu servidor de pruebas. La aplicación aparecerá en **Ajustes del servidor → Integraciones**.
+5. Para atender otro servidor, añade allí la misma aplicación. El bot registra `/thgm-start` en ese servidor y conserva las configuraciones separadas.
 
 | Permiso del bot | Cuándo se usa |
 |---|---|
@@ -31,7 +32,7 @@ Para estos permisos, el valor OAuth2 combinado es `402738192`. Deja **Administra
 ### 2.2. Encender el bot para la prueba local
 
 1. En la carpeta del proyecto, copia `.env.example` como `.env` si aún no tienes ese archivo.
-2. En `.env`, coloca el token en `DISCORD_TOKEN` y el ID del servidor en `DISCORD_GUILD_ID`. Para copiar el ID, activa **Modo desarrollador** en **Discord → Ajustes de usuario → Avanzado**, haz clic derecho en el icono del servidor y selecciona **Copiar ID del servidor**.
+2. En `.env`, coloca el token en `DISCORD_TOKEN`. El bot identifica cada servidor a través de Discord.
 3. En PowerShell, abre la carpeta del proyecto. Si acabas de descargarlo, ejecuta una vez `npm.cmd ci` para instalar las dependencias. Luego ejecuta `npm.cmd start` para encender el bot. El mensaje con `/thgm-start disponible` indica que ya puedes volver a Discord. Si ya lo tienes alojado, comprueba ese mensaje en los registros del alojamiento.
 
 La consola inicia el programa en tu PC para esta prueba. Mantén abierta la ventana mientras pruebas. Usa **Ctrl+C** para apagar el bot.
@@ -66,15 +67,15 @@ En una instalación activa, abre `/thgm-configurar`, pulsa **Cambiar nombre** si
 
 ## 3. Mantener el bot funcionando desde un alojamiento
 
-El alojamiento obtiene el código de GitHub y mantiene una sola instancia del bot conectada. Usa la receta incluida en `Dockerfile` o instala las dependencias con `npm ci` y configura `node src/index.js` como proceso continuo con Node.js 22.13+. En ambos casos, define `DISCORD_TOKEN` y `DISCORD_GUILD_ID` como variables de entorno del alojamiento. Con Docker Compose, coloca esas variables en el `.env` del alojamiento y ejecuta `docker compose up --build -d`.
+El alojamiento obtiene el código de GitHub y mantiene una sola instancia conectada a todos los servidores donde está instalada la aplicación. Usa la receta incluida en `Dockerfile` o instala las dependencias con `npm ci` y configura `node src/index.js` como proceso continuo con Node.js 22.13+. Define `DISCORD_TOKEN` en el alojamiento. Con Docker Compose, colócalo en el `.env` del alojamiento y ejecuta `docker compose up --build -d`.
 
 GitHub Pages aloja sitios estáticos. Los trabajos de GitHub Actions en runners de GitHub terminan al alcanzar seis horas. Para operación permanente, usa un servicio que ejecute el proceso continuamente. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) · [Límites de GitHub Actions](https://docs.github.com/en/actions/reference/limits)
 
-Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la misma aplicación de Discord y el mismo ID del servidor. El bot recupera su configuración y los registros desde Discord.
+Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la misma aplicación de Discord. El bot recupera la configuración y los registros de cada servidor desde sus canales internos.
 
 ## Instalaciones existentes y recuperación
 
-- Una instalación anterior puede continuar con sus IDs y su historial hasta que el instalador confirme el nuevo asistente. La instalación nueva crea fichas en su propio canal de registros y conserva los registros anteriores en el canal anterior. [Plantilla de entorno](.env.example)
+- Para una instalación anterior con los IDs definidos en el entorno, `DISCORD_GUILD_ID` identifica el servidor al que pertenecen esos recursos. El asistente de los demás servidores guarda sus recursos en Discord. [Plantilla de entorno](.env.example)
 - En instalaciones que ya usaron `/thgm-start`, el bot crea los canales internos al arrancar. Copia la configuración y los eventos técnicos a sus destinos antes de reemplazar los mensajes técnicos de `#thgm-commands` con avisos de archivado. Las fichas se consultan con el rol **Reclutadores**.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.
 - Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo inicial de razas, clases, funciones y profesiones sigue pendiente de validación en WoW Forever.

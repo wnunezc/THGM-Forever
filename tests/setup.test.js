@@ -1,18 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChannelType, MessageFlags, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
+import { EventEmitter } from 'node:events';
+import { ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
+import { attachBot } from '../src/bot.js';
 import { DiscordSetup } from '../src/setup.js';
 import { SetupUI } from '../src/setup-ui.js';
 import { Installer, installerPermissions, restrictedVisibility } from '../src/installer.js';
 import { loadHostConfig } from '../src/config.js';
 
-function fixture() {
-  let nextId = 100000000000000100n;
-  const guildId = '100000000000000001';
+function fixture(index = 0n) {
+  let nextId = 100000000000000100n + index * 1000n;
+  const guildId = String(100000000000000001n + index * 1000n);
   const botId = '100000000000000002';
   const roles = new Map();
   const channels = new Map();
   const members = new Map();
+  const commands = new Map();
   const me = {
     id: botId,
     permissions: new PermissionsBitField([Permissions.ManageRoles, Permissions.ManageNicknames, Permissions.ManageChannels, Permissions.ViewChannel]),
@@ -20,7 +23,8 @@ function fixture() {
   };
   const fetch = map => async id => id ? map.get(id) ?? null : map;
   const guild = {
-    id: guildId,
+    id: guildId, name: `Servidor ${index}`, available: true,
+    commands: { async create(command) { commands.set(command.name, command); } },
     members: { me, fetchMe: async () => me, fetch: async ({ user }) => members.get(user) },
     roles: {
       fetch: fetch(roles),
@@ -43,6 +47,12 @@ function fixture() {
           permissionsFor: user => new PermissionsBitField((user.permissions?.bitfield ?? 0n) | (cache.get(user.id)?.allow.bitfield ?? 0n)),
           permissionOverwrites: {
             cache,
+            async edit(id, permissions, { type }) {
+              const entry = cache.get(id);
+              const allow = new PermissionsBitField(entry?.allow);
+              for (const permission of Object.keys(permissions)) allow.add(permission);
+              cache.set(id, { id, type, allow, deny: new PermissionsBitField(entry?.deny) });
+            },
             async set(overwrites) {
               cache.clear();
               for (const overwrite of overwrites) {
@@ -57,15 +67,21 @@ function fixture() {
           messages: {
             async fetch(options) {
               if (typeof options === 'string') return messages.find(message => message.id === options);
-              const { before, limit } = options;
+              if (options.message) return messages.find(message => message.id === options.message);
+              const { before, limit = 100 } = options;
               const page = messages.filter(message => !before || BigInt(message.id) < BigInt(before)).slice(-limit).reverse();
               return new Map(page.map(message => [message.id, message]));
             },
           },
-          async send({ content }) {
+          async send({ content = '', embeds = [] }) {
             const message = {
               id: String(nextId++), author: { id: botId }, content,
-              async edit(update) { this.content = update.content; },
+              flags: new MessageFlagsBitField(),
+              embeds: embeds.map(embed => embed.toJSON()),
+              async edit(update) {
+                if (update.content !== undefined) this.content = update.content;
+                if (update.embeds) this.embeds = update.embeds.map(embed => embed.toJSON());
+              },
             };
             messages.push(message);
             return message;
@@ -77,20 +93,133 @@ function fixture() {
       },
     },
   };
-  function createMember(permissions = installerPermissions) {
+  function createMember(permissions = installerPermissions, id = String(nextId++)) {
     const cache = new Set();
-    const member = { id: String(nextId++), permissions: new PermissionsBitField(permissions),
-      roles: { cache, add: async id => cache.add(id) } };
+    const member = {
+      id, guild, user: { id, bot: false }, displayName: 'Jugador', manageable: true,
+      permissions: new PermissionsBitField(permissions),
+      roles: { cache, add: async id => cache.add(id), remove: async id => cache.delete(id) },
+      async setNickname(nickname) { this.nickname = nickname; },
+    };
     members.set(member.id, member);
     return member;
   }
-  return { guild, me, roles, channels, botId, createMember, setup: new DiscordSetup(guild, botId) };
+  return { guild, me, roles, channels, commands, botId, createMember, setup: new DiscordSetup(guild, botId) };
 }
 
-test('El host puede arrancar con token e ID del servidor', () => {
+test('El token basta para arrancar y los IDs manuales requieren identificar su servidor', () => {
   const env = { DISCORD_TOKEN: 'fixture', DISCORD_GUILD_ID: '100000000000000001' };
+  assert.equal(loadHostConfig({ DISCORD_TOKEN: 'fixture' }).guildId, null);
   assert.equal(loadHostConfig(env).resources, null);
   assert.throws(() => loadHostConfig({ ...env, RULES_CHANNEL_ID: '100000000000000002' }), /REGISTRATION_CHANNEL_ID/);
+  assert.throws(() => loadHostConfig({ ...env, DISCORD_GUILD_ID: '', RULES_CHANNEL_ID: '100000000000000002' }), /requieren DISCORD_GUILD_ID/);
+});
+
+test('Una conexión atiende dos servidores, conserva sus fichas y los recupera al reiniciar', async t => {
+  const first = fixture(0n);
+  const second = fixture(1n);
+  const empty = fixture(2n);
+  const userId = '100000000000004000';
+  const host = loadHostConfig({ DISCORD_TOKEN: 'fixture', DISCORD_GUILD_ID: first.guild.id });
+  async function configure(target, guildName, language) {
+    const installer = new Installer(target.guild, target.botId);
+    const member = target.createMember(installerPermissions, userId);
+    const { channel, state } = await installer.start(member.id);
+    const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+    const plan = await installer.prepare(channel, state, member, { guildName, language, installLanguage: language, placements, selected: [] });
+    return { ...target, member, resources: await installer.apply(channel, state, member, plan) };
+  }
+  const a = await configure(first, 'Primera Guild', 'es');
+  const b = await configure(second, 'Second Guild', 'en');
+
+  async function start(servers) {
+    const client = Object.assign(new EventEmitter(), {
+      user: { id: first.botId },
+      guilds: { cache: new Map(servers.map(server => [server.guild.id, server.guild])) },
+    });
+    const stop = attachBot(client, host);
+    t.after(stop);
+    const dispatch = (event, ...args) => client.listeners(event)[0](...args);
+    await dispatch(Events.ClientReady);
+    return { client, dispatch, stop };
+  }
+  const app = await start([a]);
+  for (const server of [b, empty]) {
+    app.client.guilds.cache.set(server.guild.id, server.guild);
+    await app.dispatch(Events.GuildCreate, server.guild);
+  }
+  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar']);
+  assert.equal(empty.channels.size, 0);
+  for (const server of [a, b]) {
+    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-panel', 'thgm-sync']);
+  }
+
+  async function player(bot, server) {
+    const { resources, channels, guild, member } = server;
+    const getPanel = async id => (await channels.get(id).messages.fetch({ limit: 1 })).values().next().value;
+    const rules = await getPanel(resources.rulesChannel);
+    const registration = await getPanel(resources.registrationChannel);
+    const form = { id: `form-${guild.id}`, flags: new MessageFlagsBitField(MessageFlags.Ephemeral) };
+    let requests = 0;
+    async function send(customId, changes = {}) {
+      let answer;
+      const capture = payload => { answer = payload; };
+      await bot.dispatch(Events.InteractionCreate, {
+        id: String(++requests), isChatInputCommand: () => false, guildId: guild.id, user: member.user,
+        customId, channelId: resources.registrationChannel, message: form, isModalSubmit: () => false,
+        async deferReply() { this.deferred = true; }, async deferUpdate() { this.deferred = true; },
+        async reply(payload) { capture(payload); }, async update(payload) { capture(payload); },
+        async showModal(modal) { capture(modal.toJSON()); },
+        async editReply(payload) { capture(payload); return form; },
+        ...changes,
+      });
+      return answer;
+    }
+    return {
+      accept: (changes = {}) => send('thgm:accept', { channelId: resources.rulesChannel, message: rules, ...changes }),
+      list: () => send('thgm:list', { message: registration }),
+      async register(firstName, lastName) {
+        await send('thgm:start', { message: registration });
+        await send('thgm:race', { values: ['Orco'] });
+        await send('thgm:class', { values: ['Brujo'] });
+        await send('thgm:role', { values: ['DPS'] });
+        const modal = await send('thgm:continue');
+        const preview = await send(modal.custom_id, { isModalSubmit: () => true, isFromMessage: () => true,
+          fields: { getTextInputValue: input => input === 'first' ? firstName : lastName } });
+        const [confirm] = preview.components[0].toJSON().components;
+        return send(confirm.custom_id);
+      },
+    };
+  }
+
+  const [playerA, playerB] = await Promise.all([player(app, a), player(app, b)]);
+  assert.match((await playerA.accept({ guildId: b.guild.id })).content, /Use the current panel/);
+  assert.ok(!b.member.roles.cache.has(b.resources.rulesRole));
+  assert.match(await playerA.accept(), /Reglas aceptadas/);
+  assert.match(await playerB.accept(), /Rules accepted/);
+  const [registerA, registerB] = await Promise.all([playerA.register('Zorro', 'Verde'), playerB.register('Zorro', 'Verde')]);
+  assert.match(registerA.content, /Personaje registrado/);
+  assert.match(registerB.content, /Character registered/);
+  assert.match((await playerB.register('Nube', 'Azul')).content, /Character registered/);
+  assert.ok(a.member.roles.cache.has(a.resources.accessRole));
+  assert.ok(!a.member.roles.cache.has(b.resources.accessRole));
+  assert.ok(b.member.roles.cache.has(b.resources.accessRole));
+
+  app.client.guilds.cache.delete(a.guild.id);
+  await app.dispatch(Events.GuildDelete, a.guild);
+  assert.equal(await playerA.list(), undefined);
+  assert.match((await playerB.list()).embeds[0].toJSON().description, /Nube Azul/);
+  await app.stop();
+  const restarted = await start([a, b]);
+  for (const server of [a, b]) {
+    const other = await player(restarted, server);
+    assert.match((await other.list()).embeds[0].toJSON().description, /Zorro Verde/);
+    const cards = [...(await server.channels.get(server.resources.storageChannel).messages.fetch({ limit: 100 })).values()];
+    assert.deepEqual(cards.map(message => message.embeds[0]?.title).sort(),
+      server === a ? ['Zorro Verde'] : ['Nube Azul', 'Zorro Verde']);
+  }
+  const restartedA = await player(restarted, a);
+  assert.doesNotMatch((await restartedA.list()).embeds[0].toJSON().description, /Nube Azul/);
 });
 
 test('El asistente crea la pasarela, conserva la privacidad y reanuda sin duplicar', async () => {

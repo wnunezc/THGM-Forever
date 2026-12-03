@@ -1,7 +1,7 @@
 import { nickname, characterName, nameKey, validateSelection, accessState, UserError } from './domain.js';
 /** Use cases. Discord adapter, storage and roster are injected. */
 export class RegistrationService {
-  constructor(config,repo,discord,roster){Object.assign(this,{config,repo,discord,roster});this.locks=new Map();this.flushing=false;this.sentReports=new Set();}
+  constructor(config,repo,discord,roster){Object.assign(this,{config,repo,discord,roster});this.locks=new Map();this.flushing=null;this.sentReports=new Set();}
   async locked(user,work){const previous=this.locks.get(user)??Promise.resolve();const next=previous.catch(()=>{}).then(work);this.locks.set(user,next);try{return await next;}finally{if(this.locks.get(user)===next)this.locks.delete(user);}}
   async accept(member){return this.locked(member.id,async()=>{await this.repo.accept(this.config.guildId,member.id,member.displayName);await this.discord.grantRules(member);await this.reconcile(member.id);});}
   registrationState(member) {
@@ -59,35 +59,33 @@ export class RegistrationService {
     }
   }
   async reconcile(user){const c=this.config;const m=await this.discord.member(user);if(!m){this.repo.synced(c.guildId,user);return;}const stored=this.repo.member(c.guildId,user);const main=this.repo.list(c.guildId,user).find(v=>v.is_main);const accepted=m.roles.cache.has(c.rulesRole);const registered=Boolean(main);const allowed=accessState(accepted,registered);await this.discord.setAccess(m,allowed,registered);if(main&&accepted&&stored)await this.discord.setNickname(m,nickname(stored.base,main.name));this.repo.synced(c.guildId,user);}
-  async flush() {
-    if (this.flushing) return;
-    this.flushing = true;
-    try {
-      const guild = this.config.guildId;
-      for (const { user } of this.repo.pendingSync(guild)) {
-        try {
-          await this.locked(user, () => this.reconcile(user));
-        } catch (error) {
-          console.error('Reintento de roles:', user, error.message);
-        }
+  flush() {
+    this.flushing ??= this.flushPending().finally(() => { this.flushing = null; });
+    return this.flushing;
+  }
+  async flushPending() {
+    const guild = this.config.guildId;
+    for (const { user } of this.repo.pendingSync(guild)) {
+      try {
+        await this.locked(user, () => this.reconcile(user));
+      } catch (error) {
+        console.error('Reintento de roles:', user, error.message);
       }
-      if (this.config.recruitmentChannel === null && !this.config.commandsChannel) return;
-      for (const row of this.repo.pendingReports(guild)) {
-        const id = row.outbox_id;
-        try {
-          if (!this.sentReports.has(id)) {
-            const status = await this.roster.status(row.name);
-            await this.discord.report(row, status);
-            this.sentReports.add(id);
-          }
-          await this.repo.reported(id);
-          this.sentReports.delete(id);
-        } catch (error) {
-          console.error('Reintento de aviso:', id, error.message);
+    }
+    if (this.config.recruitmentChannel === null && !this.config.commandsChannel) return;
+    for (const row of this.repo.pendingReports(guild)) {
+      const id = row.outbox_id;
+      try {
+        if (!this.sentReports.has(id)) {
+          const status = await this.roster.status(row.name);
+          await this.discord.report(row, status);
+          this.sentReports.add(id);
         }
+        await this.repo.reported(id);
+        this.sentReports.delete(id);
+      } catch (error) {
+        console.error('Reintento de aviso:', id, error.message);
       }
-    } finally {
-      this.flushing = false;
     }
   }
 }

@@ -1,0 +1,221 @@
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { DiscordAdapter } from './discord-adapter.js';
+import { DiscordRepository } from './discord-repository.js';
+import { DiscordSetup } from './setup.js';
+import { Installer, installerPermissions } from './installer.js';
+import { RegistrationService } from './service.js';
+import { RegistrationUI } from './ui.js';
+import { SetupUI } from './setup-ui.js';
+import { UserError } from './domain.js';
+import { userMessage } from './i18n.js';
+
+const setupCommands = [
+  new SlashCommandBuilder().setName('thgm-start').setDescription('Iniciar instalación / Start setup'),
+  new SlashCommandBuilder().setName('thgm-configurar').setDescription('Configurar el servidor / Configure server'),
+].map(command => command.setDefaultMemberPermissions(installerPermissions));
+const registrationNames = ['thgm-panel', 'thgm-sync'];
+
+function registrationCommands(config) {
+  const english = config.language === 'en';
+  return [
+    new SlashCommandBuilder().setName('thgm-panel')
+      .setDefaultMemberPermissions(config.commandsChannel ? installerPermissions : PermissionFlagsBits.ManageGuild)
+      .setDescription(english ? 'Publish or update the rules and registration panels' : 'Publicar o actualizar los paneles de reglas e inscripción'),
+    new SlashCommandBuilder().setName('thgm-sync')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+      .setDescription(english ? 'Synchronize a member’s roles and nickname' : 'Reconciliar roles y apodo de un miembro')
+      .addUserOption(option => option.setName(english ? 'user' : 'usuario')
+        .setDescription(english ? 'Member to synchronize' : 'Miembro que se desea sincronizar').setRequired(true)),
+  ];
+}
+
+export class GuildRuntime {
+  constructor(guild, botId, defaults, legacyResources) {
+    this.guild = guild;
+    this.botId = botId;
+    this.defaults = defaults;
+    this.legacyResources = legacyResources;
+    this.installer = new Installer(guild, botId);
+    this.setupUI = new SetupUI(this.installer, (resources, options) => this.activate(resources, options));
+    this.activation = Promise.resolve();
+    this.interactions = new Set();
+    this.closed = false;
+  }
+
+  report(action, error) {
+    console.error(`[${this.guild.id}] ${action}:`, error.message);
+  }
+
+  async initialize() {
+    this.setupUI.busy = true;
+    try {
+      for (const command of setupCommands) await this.guild.commands.create(command.toJSON());
+      if (this.closed) return;
+      console.log(`THGM Forever conectado a ${this.guild.name} | /thgm-start disponible`);
+      const resources = await this.installer.load() ?? this.legacyResources ?? await new DiscordSetup(this.guild, this.botId).load();
+      if (resources && !this.closed) await this.activate(resources);
+    } catch (error) {
+      this.report('Configuración pendiente. Revisa /thgm-configurar', error);
+    } finally {
+      this.setupUI.busy = false;
+    }
+  }
+
+  activate(resources, options) {
+    const next = this.activation.then(() => this.activateRegistration(resources, options));
+    this.activation = next.catch(() => {});
+    return next;
+  }
+
+  async activateRegistration(resources, { publish = false } = {}) {
+    if (this.closed) return;
+    const config = { ...this.defaults, ...resources, guildId: this.guild.id };
+    const adapter = new DiscordAdapter(this.guild, config);
+    await adapter.validate();
+    const current = this.registration;
+    if (current && current.config.storageChannel === config.storageChannel &&
+        current.config.commandsChannel === config.commandsChannel && current.config.databaseChannel === config.databaseChannel) {
+      Object.assign(current.config, config);
+    } else {
+      const getDatabase = config.databaseChannel ? async () => this.installer.requirePrivate({ id: config.databaseChannel }) : null;
+      const getFormer = config.commandsChannel
+        ? async () => this.installer.requirePrivate({ id: config.commandsChannel }, config.installerId)
+        : null;
+      const repo = new DiscordRepository(() => adapter.storageChannel(), this.botId, getDatabase, getFormer);
+      try {
+        const notice = config.language === 'en' ? 'Event archived in #thgm-database.' : 'Evento archivado en #thgm-database.';
+        await repo.restore((message, row) => adapter.replaceLegacyRecord(message, row), notice);
+        if (getDatabase) await adapter.enableRecruiterRecords();
+        for (const command of registrationCommands(config)) await this.guild.commands.create(command.toJSON());
+      } catch (error) {
+        repo.close();
+        throw error;
+      }
+      if (this.closed) {
+        repo.close();
+        return;
+      }
+      const service = new RegistrationService(config, repo, adapter, { status: async () => 'Verificación manual por reclutadores' });
+      const ui = new RegistrationUI(config, repo, service, adapter);
+      const registration = { config, repo, service, adapter, ui, pending: new Set() };
+      this.registration = registration;
+      if (current) void this.release(current).catch(error => this.report('Cerrar registro anterior', error));
+      for (const { user } of repo.knownUsers(config.guildId)) repo.queue(config.guildId, user);
+      const flush = () => {
+        if (this.closed || this.guild.available === false) return;
+        ui.sweep();
+        void this.run(registration.pending, () => service.flush()).catch(error => this.report('Cola', error));
+      };
+      registration.timer = setInterval(flush, 15000);
+      flush();
+      console.log(`THGM Forever operativo en ${this.guild.name}`);
+    }
+    if (this.closed) return;
+    const { repo, ui } = this.registration;
+    for (const kind of ['rules', 'registration']) {
+      const existing = repo.panel(this.guild.id, kind);
+      if (publish || (!existing && (this.registration.config.commandsChannel || !this.legacyResources))) {
+        await ui.publish(kind);
+      } else if (kind === 'rules' && existing) {
+        await ui.publish(kind, { onlyIfChanged: true });
+      }
+    }
+  }
+
+  async run(active, work) {
+    const pending = work();
+    active.add(pending);
+    try {
+      return await pending;
+    } finally {
+      active.delete(pending);
+    }
+  }
+
+  async release(registration) {
+    clearInterval(registration.timer);
+    await Promise.allSettled(registration.pending);
+    await Promise.allSettled([registration.service.flushing]);
+    await registration.repo.tail;
+    registration.repo.close();
+  }
+
+  async close() {
+    this.closed = true;
+    clearInterval(this.registration?.timer);
+    await Promise.allSettled(this.interactions);
+    await this.activation;
+    if (this.registration) await this.release(this.registration);
+  }
+
+  handleInteraction(interaction) {
+    if (this.closed || interaction.guildId !== this.guild.id) return;
+    return this.run(this.interactions, () => this.dispatchInteraction(interaction));
+  }
+
+  async dispatchInteraction(interaction) {
+    const command = interaction.isChatInputCommand();
+    const setup = command ? setupCommands.some(builder => builder.name === interaction.commandName)
+      : interaction.customId?.startsWith('thgm:setup:');
+    const registration = command ? registrationNames.includes(interaction.commandName) : interaction.customId?.startsWith('thgm:');
+    if (!setup && !registration) return;
+    try {
+      if (setup) return await this.setupUI.handle(interaction);
+      const current = this.registration;
+      if (!current) throw new UserError('Un administrador debe completar /thgm-configurar.');
+      return await this.run(current.pending, () => this.handleRegistration(current, interaction, command));
+    } catch (error) {
+      if (!(error instanceof UserError)) this.report('Interacción', error);
+      const language = setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
+      const response = { content: `⚠️ ${userMessage(language, error)}`, flags: MessageFlags.Ephemeral };
+      const deferredReply = command || ['thgm:start', 'thgm:accept'].includes(interaction.customId);
+      try {
+        if (interaction.deferred && !interaction.replied && deferredReply) {
+          await interaction.editReply({ content: response.content, embeds: [], components: [] });
+        } else if (interaction.deferred || interaction.replied) {
+          await interaction.followUp(response);
+        } else {
+          await interaction.reply(response);
+        }
+      } catch (replyError) {
+        this.report('Respuesta', replyError);
+      }
+    }
+  }
+
+  async handleRegistration({ config, adapter, ui, service, repo }, interaction, command) {
+    if (!command) return ui.handle(interaction);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (interaction.commandName === 'thgm-panel' && config.commandsChannel) {
+      await this.installer.authorize(interaction.channelId, interaction.user.id);
+    } else if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      throw new UserError('Este comando requiere Gestionar servidor.');
+    }
+    if (interaction.commandName === 'thgm-panel') {
+      await adapter.validate();
+      await ui.publish('rules');
+      await ui.publish('registration');
+      return interaction.editReply(ui.t('✅ Paneles publicados o actualizados.', '✅ Panels published or updated.'));
+    }
+    const user = interaction.options.getUser('usuario') ?? interaction.options.getUser('user', true);
+    repo.queue(config.guildId, user.id);
+    await service.locked(user.id, () => service.reconcile(user.id));
+    return interaction.editReply(ui.t('✅ Roles y apodo reconciliados.', '✅ Roles and nickname reconciled.'));
+  }
+
+  memberUpdated(old, member) {
+    if (this.closed || !this.registration || member.user.bot) return;
+    const registration = this.registration;
+    const { config, repo, service } = registration;
+    const changed = [config.rulesRole, config.registeredRole, config.accessRole]
+      .some(id => old.roles.cache.has(id) !== member.roles.cache.has(id));
+    if (!changed) return;
+    repo.queue(config.guildId, member.id);
+    return this.run(registration.pending, () => service.locked(member.id, () => service.reconcile(member.id)))
+      .catch(error => this.report('Cambio de roles', error));
+  }
+
+  memberAdded(member) {
+    if (!this.closed && this.registration && !member.user.bot) this.registration.repo.queue(this.guild.id, member.id);
+  }
+}

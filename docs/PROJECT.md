@@ -40,8 +40,9 @@ flowchart TD
  A --> N[Canal reclutadores]
 ```
 
-- `src/index.js`: composición, Gateway, comandos, eventos, cola.
-- `src/config.js`: validación de IDs y catálogo; configuración por instancia.
+- `src/index.js` y `src/bot.js` conectan el bot a Discord y enrutan eventos por ID de servidor.
+- `src/guild-runtime.js` mantiene los comandos, el asistente, el repositorio y la cola de cada servidor.
+- `src/config.js` valida el catálogo y los IDs manuales de una instalación anterior.
 - `src/domain.js`: funciones puras, validación y formato de apodo.
 - `src/repository.js`: proyección en memoria, índices, transacciones y consultas.
 - `src/discord-repository.js`: journal asíncrono, escritor único, replay, control de secuencia.
@@ -94,10 +95,11 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 | A14 | Cambiar nombre durante formulario | Exige actualizar vista previa |
 | A15 | Verificar permisos con un miembro sin roles y con Reclutadores | El miembro no ve los canales internos ni las fichas. Reclutadores ve las fichas y los canales internos permanecen ocultos. |
 | A16 | Reiniciar con >100 mensajes | Historial recuperado por paginación |
+| A17 | Usar dos servidores con la misma cuenta y reiniciar el bot | Los comandos, permisos, fichas y sesiones se resuelven solo en el servidor que originó la interacción |
 
 ## Decisiones explícitas y pendientes
 
-- Para pruebas se puede usar la PC local. Para operar de forma continua se necesita un equipo de alojamiento. Una instancia por servidor. Discord conserva los datos.
+- Para pruebas se puede usar la PC local. Para operar de forma continua se necesita un equipo de alojamiento. Una instancia atiende varios servidores y recupera los datos de los canales internos de cada uno. [Eventos de Discord](https://docs.discord.com/developers/events/gateway-events#guild-create)
 - Botón en lugar de reacción para aceptar reglas. Capturas originales usan reacción. Se usa el nombre visible actual, no se pregunta nombre base. Identidad y facción configurables, sin inventar IDs.
 - El rol técnico representa la condición de aceptar reglas y registrar un personaje. Tras confirmación, el asistente aplica permisos explícitos únicamente en los canales gestionados. El bot rechaza Administrador. Retirar reglas revoca el acceso. Retirar la etiqueta de personaje conserva el registro y la reconciliación restaura la etiqueta.
 - Catálogo de combinaciones y profesiones inicial clásico/provisional; validar en Forever. No se asignan roles de clase/función ni rangos de juego automáticamente; sí se registran y reportan. No se verifica titularidad ni pertenencia, evitar usar el nombre como prueba de identidad.
