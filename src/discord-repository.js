@@ -3,6 +3,7 @@ import { UserError } from './domain.js';
 import { botMessages } from './discord-history.js';
 const PREFIX='THGM-JOURNAL/1\n';
 const COMMANDS_PREFIX = 'THGM-OPERATIONS/1\n';
+const archivePrefix = storage => `THGM-JOURNAL/1 ${storage.id}\n`;
 /** Append-only Discord journal; SQLite is only a disposable in-memory projection.
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */
@@ -17,19 +18,49 @@ export class DiscordRepository extends Repository {
     this.tail = Promise.resolve();
     this.failed = false;
   }
-  async restore() {
-    await this.restoreStream(await this.getChannel(), PREFIX, 'sequence');
-    if (this.getCommandsChannel) {
-      await this.restoreStream(await this.getCommandsChannel(), COMMANDS_PREFIX, 'commandsSequence');
+  async restore(replaceLegacy) {
+    const storage = await this.getChannel();
+    const original = await this.readStream(storage, PREFIX);
+    if (!this.getCommandsChannel) {
+      this.restoreStream(original, 'sequence');
+      return;
+    }
+
+    const commands = await this.getCommandsChannel();
+    const prefix = archivePrefix(storage);
+    const archive = await this.readStream(commands, prefix);
+    const journal = new Map(archive);
+    for (const [sequence, entry] of original) {
+      const saved = archive.get(sequence);
+      if (saved && saved.payload !== entry.payload) throw new Error('Las copias del registro Discord no coinciden.');
+      journal.set(sequence, entry);
+    }
+    this.restoreStream(journal, 'sequence');
+    this.restoreStream(await this.readStream(commands, COMMANDS_PREFIX), 'commandsSequence');
+
+    for (const [sequence, { payload, message }] of original) {
+      if (!archive.has(sequence)) {
+        await commands.send({ content: prefix + payload, nonce: message.id, enforceNonce: true, allowedMentions: { parse: [] } });
+      }
+    }
+    for (const { event, message } of original.values()) {
+      const row = event.op === 'add' ? this.find(event.args[0], event.args[3].key) : null;
+      await replaceLegacy(message, row);
     }
   }
-  async restoreStream(channel, prefix, sequenceKey) {
-    const events = [];
+  async readStream(channel, prefix) {
+    const events = new Map();
     for await (const message of botMessages(channel, this.botId, prefix)) {
-      events.push(JSON.parse(message.content.slice(prefix.length)));
+      const payload = message.content.slice(prefix.length);
+      const event = JSON.parse(payload);
+      if (events.has(event.seq)) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
+      events.set(event.seq, { payload, event, message });
     }
-    events.sort((a, b) => a.seq - b.seq);
-    for (const event of events) {
+    return events;
+  }
+  restoreStream(events, sequenceKey) {
+    const ordered = [...events.values()].sort((a, b) => a.event.seq - b.event.seq);
+    for (const { event } of ordered) {
       if (event.seq !== this[sequenceKey] + 1) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
       this.apply(event);
       this[sequenceKey] = event.seq;
@@ -40,12 +71,14 @@ export class DiscordRepository extends Repository {
     const run = this.tail.then(async () => {
       if (this.failed) throw new Error('Almacenamiento Discord en estado incierto; reinicia el bot.');
       validate();
-      const useCommands = this.getCommandsChannel && (op === 'accept' || op === 'panel');
-      const sequenceKey = useCommands ? 'commandsSequence' : 'sequence';
+      const operational = this.getCommandsChannel && (op === 'accept' || op === 'panel');
+      const sequenceKey = operational ? 'commandsSequence' : 'sequence';
       const event = { seq: this[sequenceKey] + 1, op, args };
-      const content = (useCommands ? COMMANDS_PREFIX : PREFIX) + JSON.stringify(event);
+      let prefix = PREFIX;
+      if (this.getCommandsChannel) prefix = operational ? COMMANDS_PREFIX : archivePrefix(await this.getChannel());
+      const content = prefix + JSON.stringify(event);
       if (content.length > 2000) throw new Error('Evento excede límite Discord');
-      const channel = useCommands ? await this.getCommandsChannel() : await this.getChannel();
+      const channel = await (this.getCommandsChannel ?? this.getChannel)();
       try {
         await channel.send({ content, allowedMentions: { parse: [] } });
         const result = this.apply(event);

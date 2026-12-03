@@ -52,7 +52,8 @@ async function activateRegistration(resources, { publish = false } = {}) {
       : null;
     const repo = new DiscordRepository(() => adapter.storageChannel(), client.user.id, getCommands);
     try {
-      await repo.restore();
+      await repo.restore((message, row) => adapter.replaceLegacyRecord(message, row));
+      if (getCommands) await adapter.enableRecruiterRecords();
       for (const command of registrationCommands(config)) await guild.commands.create(command.toJSON());
     } catch (error) {
       repo.close();

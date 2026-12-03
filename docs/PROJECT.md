@@ -18,7 +18,7 @@ Proyecto Node.js 22.13+ con discord.js 14.28.1. El dominio, los servicios, la pe
 | Apodo Discord actual (Personaje) | Implementado y simulado |
 | Etiqueta Personaje Registrado | Implementado y simulado |
 | AND mediante rol técnico de acceso | Implementado y simulado. El asistente configura los permisos de los canales gestionados. |
-| Aviso a reclutadores | Disponible en instalaciones anteriores con un canal de avisos configurado |
+| Fichas para reclutadores | Disponibles en el canal privado de registros en instalaciones con `/thgm-start`. Las instalaciones anteriores pueden usar su canal de avisos configurado. |
 | Personajes secundarios y principal | Implementado y simulado |
 | Duplicados | Implementado, incluida concurrencia simulada |
 | Persistencia en Discord y recuperación | Implementado y simulado con historial falso |
@@ -57,7 +57,9 @@ flowchart TD
 
 ## Modelo de persistencia
 
-El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-commands`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela nueva guarda aceptación de reglas y referencias de paneles en `THGM-OPERATIONS/1` en ese mismo canal. Las fichas de personajes se guardan en su canal privado con `THGM-JOURNAL/1`.
+El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-commands`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela guarda aceptación de reglas y referencias de paneles en `THGM-OPERATIONS/1` en ese mismo canal y mantiene los eventos de personajes en un journal identificado por el ID del canal de registros.
+
+Al actualizar una instalación de `/thgm-start`, el bot verifica y copia los eventos existentes a `#thgm-commands` antes de editar sus mensajes originales. La cola publica una ficha legible por personaje y reconoce las que ya se publicaron o convirtieron. El rol Reclutadores recibe acceso al canal de registros después de la conversión. [Edición de mensajes en Discord](https://docs.discord.com/developers/resources/message#edit-message)
 
 Las instalaciones anteriores conservan el formato y la ubicación original de sus mensajes. La protección de canales existentes requiere revisar y confirmar una selección explícita. La modificación abarca el permiso Ver canal en los canales elegidos y preserva los demás bits. Los miembros habituales de las pasarelas anteriores vuelven a completar el ingreso para recibir los roles nuevos.
 

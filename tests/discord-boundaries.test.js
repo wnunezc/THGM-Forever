@@ -8,7 +8,7 @@ import {
 import { DiscordAdapter } from '../src/discord-adapter.js';
 import { RegistrationUI } from '../src/ui.js';
 
-test('El historial admite solo concesiones de visibilidad propias del bot', async () => {
+test('El historial técnico restringe la visibilidad y las fichas admiten el rol Reclutadores', async () => {
   const overwrites = new Map([
     ['guild', { id: 'guild', type: OverwriteType.Role, allow: new PermissionsBitField(), deny: new PermissionsBitField(Permissions.ViewChannel) }],
     ['bot-role', { id: 'bot-role', type: OverwriteType.Role, allow: new PermissionsBitField(Permissions.ViewChannel) }],
@@ -30,8 +30,21 @@ test('El historial admite solo concesiones de visibilidad propias del bot', asyn
   };
   const adapter = new DiscordAdapter(guild, { storageChannel: 'storage' });
   assert.equal(await adapter.storageChannel(), channel);
-  overwrites.set('member', { id: 'member', type: OverwriteType.Member, allow: new PermissionsBitField(Permissions.ViewChannel) });
+  const records = new DiscordAdapter(guild, {
+    storageChannel: 'storage', commandsChannel: 'commands', recruitersAccessRole: 'recruiters',
+  });
+  records.validateRole = async id => assert.equal(id, 'recruiters');
+  channel.permissionOverwrites.edit = async (id, permissions, options) => {
+    assert.deepEqual(permissions, { ViewChannel: true, ReadMessageHistory: true });
+    overwrites.set(id, { id, type: options.type,
+      allow: new PermissionsBitField(Permissions.ViewChannel | Permissions.ReadMessageHistory) });
+  };
+  await records.enableRecruiterRecords();
+  assert.equal(await records.storageChannel(), channel);
+  assert.ok(overwrites.get('recruiters').allow.has(Permissions.ReadMessageHistory));
   await assert.rejects(adapter.storageChannel(), /solo debe conceder Ver canal al bot/);
+  overwrites.set('member', { id: 'member', type: OverwriteType.Member, allow: new PermissionsBitField(Permissions.ViewChannel) });
+  await assert.rejects(records.storageChannel(), /solo debe conceder Ver canal al bot y a Reclutadores/);
 });
 
 test('La asignación vuelve a verificar los permisos del rol', async () => {

@@ -71,7 +71,7 @@ export class RegistrationService {
           console.error('Reintento de roles:', user, error.message);
         }
       }
-      if (this.config.recruitmentChannel === null) return;
+      if (this.config.recruitmentChannel === null && !this.config.commandsChannel) return;
       for (const row of this.repo.pendingReports(guild)) {
         const id = row.outbox_id;
         try {

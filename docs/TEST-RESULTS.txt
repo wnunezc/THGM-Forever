@@ -150,3 +150,9 @@ Nuevo flujo de instalación del 3 de diciembre de 2026
 - Se comprobó con dobles el inicio por un administrador delegado, la reutilización del canal, la validación del instalador y su canal, la ubicación por categoría, los nombres y formularios en inglés, y la restricción de visibilidad solo sobre canales confirmados.
 - Se comprobó el almacenamiento separado, la lectura de planes largos y la reanudación tras una respuesta perdida. La aceptación real del nuevo flujo en Discord queda pendiente.
 - docker compose config --quiet pasó. La imagen se construye en Northflank para el laboratorio.
+
+Fichas legibles para reclutadores del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 36 pruebas y todas pasaron.
+- Los dobles de Discord confirmaron la conversión del mensaje original tras archivar su evento, la recuperación después de interrumpir la conversión y la conservación y deduplicación de fichas tras reiniciar.
+- Se verificó la concesión de lectura al rol Reclutadores y el rechazo de permisos para un tercero. Queda pendiente verificar la vista con una cuenta Reclutadores en Discord.

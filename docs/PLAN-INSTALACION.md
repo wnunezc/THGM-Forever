@@ -4,7 +4,7 @@
 
 - `/thgm-start` habilita el acceso al canal de comandos para un instalador con Gestionar canales y Gestionar roles. Los cambios se autorizan desde ese canal con el rol y la identidad del instalador.
 - `/thgm-configurar` recoge los idiomas del asistente y de funcionamiento, las ubicaciones de los canales y los canales existentes que el instalador decide proteger. El idioma de funcionamiento se aplica a todo el servidor.
-- Se guardan la configuración y los paneles en el canal de comandos. Los registros de personajes se mantienen en un canal privado propio. El formulario se muestra en privado a cada jugador.
+- El canal de comandos guarda configuración, referencias de paneles y eventos técnicos. El canal privado de registros muestra las fichas a Reclutadores. El formulario se muestra en privado a cada jugador.
 - La vista previa pide confirmación expresa para exigir el ingreso nuevo en los canales seleccionados. Esa acción afecta únicamente a Ver canal y exceptúa al instalador. Discord conserva la excepción incorporada del propietario y de Administrador.
 
 ## Ejecución y verificación

@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import { ChannelType, EmbedBuilder, OverwriteType, PermissionFlagsBits as Permissions } from 'discord.js';
+import { botMessages } from './discord-history.js';
+import { catalogLabel } from './i18n.js';
 
 export const botChannelPermissions = [
   Permissions.ViewChannel, Permissions.SendMessages, Permissions.EmbedLinks, Permissions.ReadMessageHistory,
@@ -38,9 +41,26 @@ export class DiscordAdapter {
       if (!overwrite.allow.has(Permissions.ViewChannel, false)) continue;
       const isBot = overwrite.type === OverwriteType.Member && overwrite.id === bot?.id;
       const isBotRole = overwrite.type === OverwriteType.Role && overwrite.id === botRole?.id;
-      if (!isBot && !isBotRole) throw new Error('El canal de almacenamiento solo debe conceder Ver canal al bot.');
+      const isRecruiter = this.config.commandsChannel && overwrite.type === OverwriteType.Role &&
+        overwrite.id === this.config.recruitersAccessRole;
+      if (!isBot && !isBotRole && !isRecruiter) {
+        throw new Error(this.config.commandsChannel ? 'El canal de registros solo debe conceder Ver canal al bot y a Reclutadores.'
+          : 'El canal de almacenamiento solo debe conceder Ver canal al bot.');
+      }
     }
     return channel;
+  }
+
+  async enableRecruiterRecords() {
+    const channel = await this.storageChannel();
+    const id = this.config.recruitersAccessRole;
+    await this.validateRole(id);
+    const overwrite = channel.permissionOverwrites.cache.get(id);
+    if (!overwrite?.allow.has([Permissions.ViewChannel, Permissions.ReadMessageHistory], false)) {
+      await channel.permissionOverwrites.edit(id, { ViewChannel: true, ReadMessageHistory: true }, {
+        type: OverwriteType.Role, reason: 'THGM: acceso a fichas de personajes',
+      });
+    }
   }
 
   async validateRole(id) {
@@ -93,5 +113,69 @@ export class DiscordAdapter {
     if(allowed)await this.grantRole(m,c.accessRole,'THGM: reglas y personaje');
   }
   async setNickname(m,value){if(m.nickname===value)return;if(!m.manageable)throw new Error('No se puede cambiar el apodo (propietario o jerarquía superior).');await m.setNickname(value,'THGM: personaje principal');}
-  async report(row,status){const ch=await this.privateChannel(this.config.recruitmentChannel);const role=this.config.recruiterRole;const embed=new EmbedBuilder().setColor(0xB43C35).setTitle('Nuevo personaje registrado').setDescription(`Usuario: <@${row.user}>\nPersonaje: **${row.name}**\nEstado: pendiente de seguimiento por reclutadores`).addFields({name:'Raza / clase',value:`${row.race} / ${row.class_name}`,inline:true},{name:'Función',value:row.combat_role,inline:true},{name:'Profesiones',value:JSON.parse(row.professions).join(', ')||'Ninguna'},{name:'Tipo',value:row.is_main?'Principal':'Secundario',inline:true},{name:'Consulta WoW',value:status}).setFooter({text:`THGM • registro #${row.id}`}).setTimestamp(new Date(row.created_at));await ch.send({content:role?`<@&${role}>`:undefined,embeds:[embed],allowedMentions:{parse:[],roles:role?[role]:[]}});}
+  characterCard(row, status) {
+    const english = this.config.language === 'en';
+    const label = value => catalogLabel(this.config.language, value);
+    const professions = JSON.parse(row.professions).map(label).join(', ');
+    const embed = new EmbedBuilder()
+      .setColor(0xB43C35)
+      .setTitle(row.name)
+      .setDescription(english ? `Discord member <@${row.user}>` : `Miembro de Discord <@${row.user}>`)
+      .addFields(
+        { name: english ? 'Race / class' : 'Raza / clase', value: `${label(row.race)} / ${label(row.class_name)}`, inline: true },
+        { name: english ? 'Combat role' : 'Función', value: label(row.combat_role), inline: true },
+        { name: english ? 'Professions' : 'Profesiones', value: professions || (english ? 'None' : 'Ninguna') },
+      )
+      .setFooter({ text: english ? `Record #${row.id}` : `Registro #${row.id}` })
+      .setTimestamp(new Date(row.created_at));
+    if (!this.config.commandsChannel) {
+      embed.setTitle('Nuevo personaje registrado')
+        .setDescription(`Usuario: <@${row.user}>\nPersonaje: **${row.name}**\nEstado: pendiente de seguimiento por reclutadores`)
+        .setFooter({ text: `THGM • registro #${row.id}` })
+        .addFields(
+          { name: 'Tipo', value: row.is_main ? 'Principal' : 'Secundario', inline: true },
+          { name: 'Consulta WoW', value: status },
+        );
+    }
+    return embed;
+  }
+
+  async replaceLegacyRecord(message, row) {
+    const allowedMentions = { parse: [] };
+    await message.edit(row
+      ? { content: '', embeds: [this.characterCard(row)], allowedMentions }
+      : { content: this.config.language === 'en' ? 'Character history updated.' : 'Se actualizó el historial de personajes.', allowedMentions });
+  }
+
+  async report(row, status) {
+    const embed = this.characterCard(row, status);
+    if (!this.config.commandsChannel) {
+      const ch = await this.privateChannel(this.config.recruitmentChannel);
+      const role = this.config.recruiterRole;
+      await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: [embed], allowedMentions: { parse: [], roles: role ? [role] : [] } });
+      return;
+    }
+
+    const channel = await this.storageChannel();
+    if (!this.recordCards) {
+      const cards = new Set();
+      for await (const message of botMessages(channel, this.guild.members.me.id, '')) {
+        for (const entry of message.embeds) {
+          const id = /^(?:Registro|Record) #(\d+)$/.exec(entry.footer?.text)?.[1];
+          if (id) cards.add(id);
+        }
+      }
+      this.recordCards = cards;
+    }
+    const id = String(row.id);
+    if (this.recordCards.has(id)) return;
+    const nonce = createHash('sha256').update(`record:${channel.id}:${id}`).digest('hex').slice(0, 25);
+    try {
+      await channel.send({ embeds: [embed], nonce, enforceNonce: true, allowedMentions: { parse: [] } });
+      this.recordCards.add(id);
+    } catch (error) {
+      this.recordCards = null;
+      throw error;
+    }
+  }
 }

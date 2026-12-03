@@ -46,10 +46,10 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 
 | Español / Inglés | Responsabilidad |
 |---|---|
-| `#thgm-commands` | Asistente y configuración privada de la instalación. |
+| `#thgm-commands` | Asistente, configuración y eventos técnicos privados de la instalación. |
 | `#normas` / `#rules` | Reglamento de la Guild y panel de aceptación. |
 | `#inscripcion` / `#registration` | Panel compartido que abre un formulario privado por jugador. |
-| `#registros` / `#records` | Historial privado de las fichas de personajes. |
+| `#registros` / `#records` | Fichas con el personaje, jugador, raza, clase, función, profesiones y fecha. El rol **Reclutadores** permite consultar el canal. |
 
 Los roles nuevos son **Aceptar Reglas**, **Personaje Registrado**, **Acceso básico** y **Reclutadores**, o sus equivalentes en inglés. Si la instalación se interrumpe, vuelve a `#thgm-commands` y abre `/thgm-configurar` para reanudar el plan guardado. Conserva los mensajes del canal de comandos y del canal privado de registros.
 
@@ -71,6 +71,7 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 ## Instalaciones existentes y recuperación
 
 - Una instalación anterior puede continuar con sus IDs y su historial hasta que el instalador confirme el nuevo asistente. La instalación nueva crea fichas en su propio canal de registros y conserva los registros anteriores en el canal anterior. [Plantilla de entorno](.env.example)
+- En instalaciones que ya usaron `/thgm-start`, la actualización archiva los eventos de registros en `#thgm-commands` y convierte las entradas existentes en fichas dentro del mismo canal de registros. Los jugadores conservan su registro y el instalador puede asignar el rol **Reclutadores** a las personas encargadas del seguimiento.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.
 - Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo inicial de razas, clases, funciones y profesiones sigue pendiente de validación en WoW Forever.
 
