@@ -163,3 +163,9 @@ Canales internos del 3 de diciembre de 2026
 - Los dobles verificaron la creación y reutilización de ambos canales, sus permisos exclusivos, el rechazo de un canal ajeno con el mismo nombre y la exclusión de los dos canales del selector de protección.
 - Las pruebas simularon una interrupción al trasladar configuración fragmentada y eventos. Se conservaron los datos y se reanudó el traslado sin copias repetidas.
 - La comprobación con una cuenta real sin Administrador queda pendiente.
+
+Selección de idioma en un clic del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 40 pruebas y todas pasaron.
+- Los dobles comprobaron que un solo clic fija el idioma del asistente y del bot, confirma la interacción antes de consultar los permisos y devuelve un aviso privado si se repite un botón en curso o de un paso anterior.
+- Queda pendiente comprobar el nuevo recorrido y el tiempo de respuesta en Discord real.

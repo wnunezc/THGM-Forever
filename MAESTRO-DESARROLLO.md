@@ -8,13 +8,13 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 
 | Funcionalidad | Estado verificable |
 |---|---|
-| Asistente de instalación en Discord | La versión anterior fue verificada en THGM-Testing Bot. La nueva instalación con canal de comandos, idiomas, categorías y protección selectiva pasó pruebas automatizadas y queda pendiente de aceptación real. |
+| Asistente de instalación en Discord | El laboratorio mostró el selector anterior y un aviso de interacción fallida. La elección de idioma en un clic y la respuesta a botones repetidos pasaron pruebas automatizadas y quedan pendientes de verificar en Discord. |
 | Aceptación de reglas y acceso condicionado al registro de un personaje | Implementados. Pruebas locales superadas, aceptación en Discord pendiente. |
 | Registro privado, personaje principal, apodo, duplicados y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las fichas legibles, los permisos del rol Reclutadores y la conversión del historial se verificaron con dobles. Queda pendiente confirmar las fichas y los permisos en Discord. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Catálogo de raza, clase, función y profesiones | Provisional, pendiente de comprobar en WoW Forever. |
 
-El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 39 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
+El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 40 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
 
 ## Prioridad vigente
 

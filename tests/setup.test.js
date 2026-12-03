@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChannelType, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
+import { ChannelType, MessageFlags, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { DiscordSetup } from '../src/setup.js';
 import { SetupUI } from '../src/setup-ui.js';
 import { Installer, installerPermissions, restrictedVisibility } from '../src/installer.js';
@@ -337,7 +337,7 @@ test('Reanuda la instalación nueva después de una respuesta perdida al crear u
   assert.equal(f.roles.get(resources.rulesRole).name, 'Aceptar Reglas');
 });
 
-test('El asistente pide el idioma y la ubicación de cada canal por separado', async () => {
+test('Una elección fija ambos idiomas y lleva a la ubicación del primer canal', async () => {
   const f = fixture();
   const installer = new Installer(f.guild, f.botId);
   const member = f.createMember();
@@ -352,7 +352,7 @@ test('El asistente pide el idioma y la ubicación de cada canal por separado', a
     async editReply(payload) { reply = payload; },
   };
   await wizard.handle(interaction);
-  assert.match(reply.content, /Setup language/);
+  assert.match(reply.content, /Idioma del asistente y del bot/);
   const click = async action => {
     const selected = reply.components.flatMap(row => row.toJSON().components).find(component => component.custom_id?.includes(':' + action + ':'));
     assert.ok(selected, action);
@@ -361,24 +361,67 @@ test('El asistente pide el idioma y la ubicación de cada canal por separado', a
       async deferUpdate() { this.deferred = true; },
     });
   };
-  await click('es');
-  assert.match(reply.content, /Idioma de funcionamiento/);
   await click('en');
-  assert.match(reply.content, /Ubicación de `#rules`/);
+  assert.match(reply.content, /Location for `#rules`/);
   await click('base');
-  assert.match(reply.content, /Ubicación de `#registration`/);
+  assert.match(reply.content, /Location for `#registration`/);
   await click('base');
-  assert.match(reply.content, /Ubicación de `#records`/);
+  assert.match(reply.content, /Location for `#records`/);
   await click('base');
-  assert.match(reply.content, /canales existentes/);
+  assert.match(reply.content, /existing channels/);
   await click('review');
   assert.match(reply.content, /Basic Access/);
   assert.equal(f.channels.size, 3);
   await click('confirm');
-  assert.match(reply.content, /THGM Forever está activo/);
+  assert.match(reply.content, /THGM Forever is active/);
   assert.equal(activated.resources.language, 'en');
+  assert.equal((await installer.authorize(channel.id, member.id)).state.installLanguage, 'en');
   assert.equal(activated.options.publish, true);
   assert.equal(f.channels.size, 6);
+});
+
+test('Confirma el clic antes de consultar permisos y responde en privado al repetirlo', async () => {
+  const authorized = { state: {} };
+  const installer = { authorize: async () => authorized };
+  const wizard = new SetupUI(installer, async () => {});
+  const replies = [];
+  let panel;
+  const command = {
+    id: '123', channelId: 'commands', commandName: 'thgm-configurar', user: { id: 'installer' },
+    isChatInputCommand: () => true, async deferReply() { this.deferred = true; },
+    async editReply(payload) { panel = payload; },
+  };
+  await wizard.handle(command);
+  const button = {
+    ...command, deferred: false, customId: 'thgm:setup:es:123:0', isChatInputCommand: () => false, isButton: () => true,
+    async deferUpdate() { this.deferred = true; },
+    async reply(message) { replies.push(message); },
+  };
+  let entered;
+  const entering = new Promise(resolve => { entered = resolve; });
+  let release;
+  const completion = new Promise(resolve => { release = resolve; });
+  installer.authorize = async () => {
+    assert.ok(button.deferred);
+    entered();
+    await completion;
+    return authorized;
+  };
+  const first = wizard.handle(button);
+  await entering;
+  const duplicate = { ...button, deferred: false };
+  try {
+    await wizard.handle(duplicate);
+    assert.match(replies[0].content, /procesando el paso anterior/);
+    assert.equal(replies[0].flags, MessageFlags.Ephemeral);
+  } finally {
+    release();
+    await first;
+  }
+  await wizard.handle(duplicate);
+  assert.match(replies[1].content, /Ese paso ya cambió/);
+  assert.equal(replies[1].flags, MessageFlags.Ephemeral);
+  assert.match(panel.content, /Ubicación de `#normas`/);
 });
 
 test('La protección modifica solo el bit de visibilidad para roles existentes', () => {

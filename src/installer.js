@@ -80,8 +80,9 @@ export class Installer {
     return me;
   }
 
-  async commands() {
-    const matches = [...(await this.guild.channels.fetch()).values()].filter(channel => channel?.name === commandsName);
+  async commands(channels) {
+    const available = channels ?? await this.guild.channels.fetch();
+    const matches = [...available.values()].filter(channel => channel?.name === commandsName);
     if (matches.length > 1 || (matches[0] && matches[0].type !== ChannelType.GuildText)) {
       throw new UserError('Debe existir un único canal de texto llamado thgm-commands.');
     }
@@ -95,8 +96,8 @@ export class Installer {
     ];
   }
 
-  async internalStorage(commands, create = false) {
-    const channels = [...(await this.guild.channels.fetch()).values()].filter(Boolean);
+  async internalStorage(commands, { create = false, available } = {}) {
+    const channels = [...(available ?? await this.guild.channels.fetch()).values()].filter(Boolean);
     const storage = {};
     for (const [key, name] of Object.entries(internalChannels)) {
       const topic = `THGM-INTERNAL/1 ${this.botId}/${commands.id}/${key}`;
@@ -152,7 +153,7 @@ export class Installer {
       throw new UserError('Falta un canal interno con datos de la instalación.');
     }
     const { configChannel, databaseChannel } = storage.configChannel && storage.databaseChannel
-      ? storage : await this.internalStorage(commands, true);
+      ? storage : await this.internalStorage(commands, { create: true });
     if (!state.configChannelId) {
       Object.assign(state, { configChannelId: configChannel.id, databaseChannelId: databaseChannel.id });
       await this.save(configChannel, state);
@@ -254,11 +255,11 @@ export class Installer {
   }
 
   async authorize(channelId, userId) {
-    const channel = await this.commands();
+    const channels = await this.guild.channels.fetch();
+    const channel = await this.commands(channels);
     if (!channel || channel.id !== channelId) throw new UserError('Ejecuta /thgm-start y continúa en #thgm-commands.');
-    const storage = await this.internalStorage(channel);
+    const [storage, member] = await Promise.all([this.internalStorage(channel, { available: channels }), this.actor(userId)]);
     const state = await this.read(storage.configChannel);
-    const member = await this.actor(userId);
     if (!state || state.installerId !== userId || !member.roles.cache.has(state.installerRole)) {
       throw new UserError('Este comando está reservado al instalador autorizado.');
     }

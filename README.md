@@ -39,7 +39,7 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 ### 2.3. Ejecutar el asistente en Discord
 
 1. Escribe `/thgm-start` en un canal de texto con una cuenta que tenga **Gestionar canales** y **Gestionar roles**. El bot prepara `#thgm-commands` y los dos canales de almacenamiento interno, asigna `thgm-installer-user` y te da el enlace al canal de comandos.
-2. Dentro de `#thgm-commands`, escribe `/thgm-configurar`. Elige el idioma del asistente y después el idioma de funcionamiento para todo el servidor.
+2. Dentro de `#thgm-commands`, escribe `/thgm-configurar`. Elige **Español** o **English** una sola vez para el asistente y el bot. El paso siguiente te pide la ubicación del canal de reglas.
 3. Para cada canal, elige una categoría o **Sin categoría**. También puedes seleccionar un canal de reglas existente que sea visible para los nuevos miembros.
 4. Selecciona los canales existentes que quieres proteger y pulsa **Revisar plan**. Si confirmas **Aplicar y publicar**, en esos canales se reserva **Ver canal** para el instalador, el bot y quienes obtengan el rol nuevo de acceso. El propietario y los administradores conservan acceso por los permisos propios de Discord.
 5. Publica el reglamento de la Guild en el canal de reglas elegido. El bot coloca allí su botón de aceptación.

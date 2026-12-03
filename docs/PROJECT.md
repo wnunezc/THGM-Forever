@@ -10,7 +10,7 @@ Proyecto Node.js 22.13+ con discord.js 14.28.1. El dominio, los servicios, la pe
 
 | Requisito | Estado |
 |---|---|
-| Instalación guiada desde Discord | La versión anterior se observó en el laboratorio. El rediseño con `/thgm-start`, idiomas, ubicaciones y protección por selección queda pendiente de aceptación en Discord. |
+| Instalación guiada desde Discord | La versión anterior se observó en el laboratorio. La selección de idioma en un clic, las ubicaciones y la protección por selección quedan pendientes de aceptación en Discord. |
 | Panel de normas / aceptación | Implementado, UI real pendiente |
 | Etiqueta Aceptar Reglas | Implementado y simulado |
 | Wizard privado raza/clase/función/profesiones | Implementado, catálogo provisional, UI real pendiente |

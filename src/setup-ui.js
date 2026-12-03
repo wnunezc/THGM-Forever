@@ -8,7 +8,7 @@ import { userMessage } from './i18n.js';
 const lifetime = 15 * 60 * 1000;
 const pageSize = 25;
 const row = (...items) => new ActionRowBuilder().addComponents(...items);
-const say = (session, es, en) => session.installLanguage === 'en' ? en : es;
+const say = (session, es, en) => session?.installLanguage === 'en' ? en : es;
 
 export class SetupUI {
   constructor(installer, activate) {
@@ -19,10 +19,39 @@ export class SetupUI {
   }
 
   async handle(interaction) {
-    if (this.busy) throw new UserError('Ya se está procesando el asistente.');
+    const session = this.session;
+    const command = interaction.isChatInputCommand();
+    if (this.busy) {
+      return interaction.reply({
+        content: '⚠️ ' + say(session,
+          'El asistente está procesando el paso anterior.', 'The setup wizard is processing the previous step.'),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    let action;
+    if (!command) {
+      const [, , control, id, revision] = interaction.customId.split(':');
+      if (!session || session.id !== id || session.userId !== interaction.user.id || session.channelId !== interaction.channelId ||
+          session.expiresAt < Date.now()) {
+        return interaction.reply({
+          content: say(session, '⚠️ Abre un plan nuevo con /thgm-configurar.', '⚠️ Open a new plan with /thgm-configurar.'),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      if (String(session.revision) !== revision) {
+        return interaction.reply({
+          content: say(session, '⚠️ Ese paso ya cambió. Usa los botones del mensaje actualizado.',
+            '⚠️ That step has changed. Use the buttons on the updated message.'),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      action = control;
+    }
+
     this.busy = true;
     try {
-      if (interaction.isChatInputCommand()) {
+      if (command) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         if (interaction.commandName === 'thgm-start') {
           if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(interaction.channel?.type)) {
@@ -40,12 +69,6 @@ export class SetupUI {
         return await interaction.editReply(this.render());
       }
 
-      const [, , action, id, revision] = interaction.customId.split(':');
-      const session = this.session;
-      if (!session || session.id !== id || session.userId !== interaction.user.id || session.channelId !== interaction.channelId ||
-          String(session.revision) !== revision || session.expiresAt < Date.now()) {
-        throw new UserError('Abre un plan nuevo con /thgm-configurar.');
-      }
       await interaction.deferUpdate();
       const authorized = await this.authorize(interaction);
       if (action === 'cancel' && interaction.isButton()) {
@@ -86,11 +109,11 @@ export class SetupUI {
   createSession(interaction, state) {
     const session = {
       id: interaction.id, userId: interaction.user.id, channelId: interaction.channelId,
-      expiresAt: Date.now() + lifetime, language: state.language, installLanguage: state.installLanguage ?? 'es',
-      placements: state.placements ?? {}, selected: new Set(), page: 0, location: 0, revision: 0, choices: [], stage: 'install-language',
+      expiresAt: Date.now() + lifetime, language: state.language, installLanguage: state.installLanguage ?? state.language ?? 'es',
+      placements: state.placements ?? {}, selected: new Set(), page: 0, location: 0, revision: 0, choices: [], stage: 'language',
     };
     if (state.pendingPlan) {
-      session.installLanguage = state.pendingPlan.installLanguage;
+      session.installLanguage = state.pendingPlan.installLanguage ?? state.pendingPlan.language;
       session.stage = 'review';
       session.plan = state.pendingPlan;
       session.recovering = true;
@@ -114,15 +137,11 @@ export class SetupUI {
 
   async advance(interaction, action, authorized) {
     const s = this.session;
-    if (s.stage === 'install-language' || s.stage === 'bot-language') {
+    if (s.stage === 'language') {
       if (!interaction.isButton() || !['es', 'en'].includes(action)) throw new UserError('Selección inválida.');
-      if (s.stage === 'install-language') {
-        s.installLanguage = action;
-        s.stage = 'bot-language';
-      } else {
-        s.language = action;
-        s.stage = 'location';
-      }
+      s.installLanguage = action;
+      s.language = action;
+      s.stage = 'location';
       return;
     }
     if (s.stage === 'location') {
@@ -165,10 +184,9 @@ export class SetupUI {
     const button = (action, es, en, style = ButtonStyle.Secondary, disabled = false) =>
       new ButtonBuilder().setCustomId(customId(action)).setLabel(say(s, es, en)).setStyle(style).setDisabled(disabled);
     const cancel = button('cancel', 'Cancelar', 'Cancel');
-    if (s.stage === 'install-language' || s.stage === 'bot-language') {
+    if (s.stage === 'language') {
       return {
-        content: s.stage === 'install-language' ? 'Idioma de la instalación / Setup language'
-          : say(s, 'Idioma de funcionamiento para todo el servidor', 'Bot language for the entire server'),
+        content: 'Idioma del asistente y del bot / Setup and bot language',
         components: [row(button('es', 'Español', 'Español', ButtonStyle.Primary), button('en', 'English', 'English', ButtonStyle.Primary), cancel)],
       };
     }

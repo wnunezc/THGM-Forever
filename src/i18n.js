@@ -54,9 +54,7 @@ Cambió un canal seleccionado. Revisa su configuración antes de reanudar.|A sel
 La creación anterior del rol requiere revisión.|The earlier role creation requires review.
 Hay varios canales gestionados con la misma identidad.|Multiple managed channels have the same identity.
 El canal elegido ya no está disponible.|The selected channel is no longer available.
-Ya se está procesando el asistente.|Setup is already processing a request.
 Usa /thgm-start en un canal de texto.|Use /thgm-start in a text channel.
-Abre un plan nuevo con /thgm-configurar.|Open a new plan with /thgm-configurar.
 Selección inválida.|Invalid selection.
 `.trim().split('\n').map(line => line.split('|')));
 
