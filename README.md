@@ -38,7 +38,7 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 
 ### 2.3. Ejecutar el asistente en Discord
 
-1. Escribe `/thgm-start` en un canal de texto con una cuenta que tenga **Gestionar canales** y **Gestionar roles**. El bot crea o reutiliza `#thgm-commands`, asigna `thgm-installer-user` y te da el enlace al canal.
+1. Escribe `/thgm-start` en un canal de texto con una cuenta que tenga **Gestionar canales** y **Gestionar roles**. El bot prepara `#thgm-commands` y los dos canales de almacenamiento interno, asigna `thgm-installer-user` y te da el enlace al canal de comandos.
 2. Dentro de `#thgm-commands`, escribe `/thgm-configurar`. Elige el idioma del asistente y después el idioma de funcionamiento para todo el servidor.
 3. Para cada canal, elige una categoría o **Sin categoría**. También puedes seleccionar un canal de reglas existente que sea visible para los nuevos miembros.
 4. Selecciona los canales existentes que quieres proteger y pulsa **Revisar plan**. Si confirmas **Aplicar y publicar**, en esos canales se reserva **Ver canal** para el instalador, el bot y quienes obtengan el rol nuevo de acceso. El propietario y los administradores conservan acceso por los permisos propios de Discord.
@@ -46,12 +46,14 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 
 | Español / Inglés | Responsabilidad |
 |---|---|
-| `#thgm-commands` | Asistente, configuración y eventos técnicos privados de la instalación. |
+| `#thgm-commands` | Asistente y comandos de instalación. |
+| `#thgm-config` | Idioma, canales, roles y progreso de la instalación. |
+| `#thgm-database` | Eventos internos que permiten recuperar registros, aceptación de normas y referencias a paneles. |
 | `#normas` / `#rules` | Reglamento de la Guild y panel de aceptación. |
 | `#inscripcion` / `#registration` | Panel compartido que abre un formulario privado por jugador. |
 | `#registros` / `#records` | Fichas con el personaje, jugador, raza, clase, función, profesiones y fecha. El rol **Reclutadores** permite consultar el canal. |
 
-Los roles nuevos son **Aceptar Reglas**, **Personaje Registrado**, **Acceso básico** y **Reclutadores**, o sus equivalentes en inglés. Si la instalación se interrumpe, vuelve a `#thgm-commands` y abre `/thgm-configurar` para reanudar el plan guardado. Conserva los mensajes del canal de comandos y del canal privado de registros.
+Los roles nuevos son **Aceptar Reglas**, **Personaje Registrado**, **Acceso básico** y **Reclutadores**, o sus equivalentes en inglés. Si la instalación se interrumpe, vuelve a `#thgm-commands` y abre `/thgm-configurar` para reanudar el plan guardado. Los canales internos conceden acceso explícito solo al bot. Discord permite al propietario y a quienes tienen **Administrador** ver los canales privados. Conserva los mensajes de ambos canales internos. [Permisos de Discord](https://docs.discord.com/developers/topics/permissions)
 
 ### 2.4. Comprobar con una cuenta de jugador
 
@@ -71,7 +73,7 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 ## Instalaciones existentes y recuperación
 
 - Una instalación anterior puede continuar con sus IDs y su historial hasta que el instalador confirme el nuevo asistente. La instalación nueva crea fichas en su propio canal de registros y conserva los registros anteriores en el canal anterior. [Plantilla de entorno](.env.example)
-- En instalaciones que ya usaron `/thgm-start`, la actualización archiva los eventos de registros en `#thgm-commands` y convierte las entradas existentes en fichas dentro del mismo canal de registros. Los jugadores conservan su registro y el instalador puede asignar el rol **Reclutadores** a las personas encargadas del seguimiento.
+- En instalaciones que ya usaron `/thgm-start`, el bot crea los canales internos al arrancar. Copia la configuración y los eventos técnicos a sus destinos antes de reemplazar los mensajes técnicos de `#thgm-commands` con avisos de archivado. Las fichas se consultan con el rol **Reclutadores**.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.
 - Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo inicial de razas, clases, funciones y profesiones sigue pendiente de validación en WoW Forever.
 

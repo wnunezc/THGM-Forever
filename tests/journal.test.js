@@ -49,23 +49,64 @@ test('La validación previa del canal permite reintentar sin perder secuencia', 
   assert.equal(repo.sequence, 1);
 });
 
-test('La pasarela escribe los registros técnicos en comandos y los restaura', async t => {
+test('La pasarela escribe los registros técnicos en la base interna y los restaura', async t => {
   const storage = channel('records');
-  const commands = channel('commands');
-  const initial = new DiscordRepository(() => storage, 'bot', () => commands);
+  const database = channel('database');
+  const initial = new DiscordRepository(() => storage, 'bot', () => database);
   t.after(() => initial.close());
   await initial.accept('g', 'u', 'Jugador');
   await initial.add('g', 'u', 'Jugador', d);
   await initial.savePanel('g', 'rules', '123');
   assert.equal(storage.rows.length, 0);
-  assert.deepEqual(commands.rows.map(message => JSON.parse(message.content.split('\n')[1]).op), ['accept', 'add', 'panel']);
+  assert.deepEqual(database.rows.map(message => JSON.parse(message.content.split('\n')[1]).op), ['accept', 'add', 'panel']);
 
-  const restored = new DiscordRepository(() => storage, 'bot', () => commands);
+  const restored = new DiscordRepository(() => storage, 'bot', () => database);
   t.after(() => restored.close());
   await restored.restore();
   assert.equal(restored.list('g', 'u')[0].name, 'Guld Anm');
   assert.ok(restored.member('g', 'u').accepted_at);
   assert.equal(restored.panel('g', 'rules'), '123');
+});
+
+test('Traslada las operaciones y fichas del canal de comandos antes de editarlo', async t => {
+  const storage = channel('records');
+  const commands = channel('commands');
+  const database = channel('database');
+  const former = new DiscordRepository(() => storage, 'bot', () => commands);
+  t.after(() => former.close());
+  await former.accept('g', 'u', 'Jugador');
+  await former.add('g', 'u', 'Jugador', d);
+  await former.savePanel('g', 'rules', '123');
+  await former.reported(1);
+  await commands.send({ content: 'Mensaje de instalación' });
+  const [first] = commands.rows;
+  const edit = first.edit;
+  first.edit = async () => { throw new Error('Respuesta perdida'); };
+  const open = () => {
+    const repo = new DiscordRepository(() => storage, 'bot', () => database, () => commands);
+    t.after(() => repo.close());
+    return repo;
+  };
+  const notice = 'Evento archivado en #thgm-database.';
+  const unexpectedRecord = async () => assert.fail('No hay mensajes de fichas para convertir');
+  await assert.rejects(open().restore(unexpectedRecord, notice), /Respuesta perdida/);
+  assert.equal(database.rows.length, 4);
+
+  first.edit = edit;
+  const restored = open();
+  await restored.restore(unexpectedRecord, notice);
+  assert.equal(database.rows.length, 4);
+  assert.deepEqual(commands.rows.map(message => message.content), [notice, notice, notice, notice, 'Mensaje de instalación']);
+  assert.equal(restored.list('g', 'u')[0].name, d.name);
+  assert.ok(restored.member('g', 'u').accepted_at);
+  assert.equal(restored.panel('g', 'rules'), '123');
+  assert.equal(restored.pendingReports('g').length, 0);
+  await restored.add('g', 'u', 'Jugador', { ...d, name: 'Otro Anm', key: 'otro anm' });
+  const restarted = open();
+  await restarted.restore(unexpectedRecord, notice);
+  assert.equal(restarted.list('g', 'u').length, 2);
+  assert.equal(storage.rows.length, 0);
+  assert.equal(commands.rows.at(-1).content, 'Mensaje de instalación');
 });
 
 test('Convierte los registros existentes y reanuda sin duplicar tras una interrupción', async t => {

@@ -8,55 +8,76 @@ const archivePrefix = storage => `THGM-JOURNAL/1 ${storage.id}\n`;
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */
 export class DiscordRepository extends Repository {
-  constructor(getChannel, botId, getCommandsChannel = null) {
+  constructor(getChannel, botId, getDatabaseChannel = null, getFormerChannel = null) {
     super();
     this.getChannel = getChannel;
-    this.getCommandsChannel = getCommandsChannel;
+    this.getDatabaseChannel = getDatabaseChannel;
+    this.getFormerChannel = getFormerChannel;
     this.botId = botId;
     this.sequence = 0;
-    this.commandsSequence = 0;
+    this.operationsSequence = 0;
     this.tail = Promise.resolve();
     this.failed = false;
   }
-  async restore(replaceLegacy) {
+  async restore(replaceLegacy, archivedNotice) {
     const storage = await this.getChannel();
-    const original = await this.readStream(storage, PREFIX);
-    if (!this.getCommandsChannel) {
+    const [original] = await this.readStreams(storage, PREFIX);
+    if (!this.getDatabaseChannel) {
       this.restoreStream(original, 'sequence');
       return;
     }
 
-    const commands = await this.getCommandsChannel();
+    const database = await this.getDatabaseChannel();
     const prefix = archivePrefix(storage);
-    const archive = await this.readStream(commands, prefix);
-    const journal = new Map(archive);
-    for (const [sequence, entry] of original) {
-      const saved = archive.get(sequence);
-      if (saved && saved.payload !== entry.payload) throw new Error('Las copias del registro Discord no coinciden.');
-      journal.set(sequence, entry);
-    }
+    const [archived, operations] = await this.readStreams(database, prefix, COMMANDS_PREFIX);
+    const former = this.getFormerChannel ? await this.getFormerChannel() : null;
+    const [formerJournal, formerOperations] = await this.readStreams(former, prefix, COMMANDS_PREFIX);
+    const journal = this.mergeStreams(archived, formerJournal, original);
+    const mergedOperations = this.mergeStreams(operations, formerOperations);
     this.restoreStream(journal, 'sequence');
-    this.restoreStream(await this.readStream(commands, COMMANDS_PREFIX), 'commandsSequence');
+    this.restoreStream(mergedOperations, 'operationsSequence');
 
-    for (const [sequence, { payload, message }] of original) {
-      if (!archive.has(sequence)) {
-        await commands.send({ content: prefix + payload, nonce: message.id, enforceNonce: true, allowedMentions: { parse: [] } });
-      }
+    await this.archiveEvents(database, prefix, journal, archived);
+    await this.archiveEvents(database, COMMANDS_PREFIX, mergedOperations, operations);
+    for (const { message } of [...formerJournal.values(), ...formerOperations.values()]) {
+      await message.edit({ content: archivedNotice, allowedMentions: { parse: [] } });
     }
     for (const { event, message } of original.values()) {
       const row = event.op === 'add' ? this.find(event.args[0], event.args[3].key) : null;
       await replaceLegacy(message, row);
     }
   }
-  async readStream(channel, prefix) {
-    const events = new Map();
-    for await (const message of botMessages(channel, this.botId, prefix)) {
+  mergeStreams(...streams) {
+    const merged = new Map();
+    for (const stream of streams) {
+      for (const [sequence, entry] of stream) {
+        const previous = merged.get(sequence);
+        if (previous && previous.payload !== entry.payload) throw new Error('Las copias del registro Discord no coinciden.');
+        merged.set(sequence, entry);
+      }
+    }
+    return merged;
+  }
+  async archiveEvents(channel, prefix, merged, archived) {
+    for (const [sequence, { payload, message }] of merged) {
+      if (archived.has(sequence)) continue;
+      await channel.send({ content: prefix + payload, nonce: message.id, enforceNonce: true, allowedMentions: { parse: [] } });
+    }
+  }
+  async readStreams(channel, ...prefixes) {
+    const streams = prefixes.map(() => new Map());
+    if (!channel) return streams;
+    for await (const message of botMessages(channel, this.botId, 'THGM-')) {
+      const index = prefixes.findIndex(prefix => message.content.startsWith(prefix));
+      if (index === -1) continue;
+      const prefix = prefixes[index];
+      const events = streams[index];
       const payload = message.content.slice(prefix.length);
       const event = JSON.parse(payload);
       if (events.has(event.seq)) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
       events.set(event.seq, { payload, event, message });
     }
-    return events;
+    return streams;
   }
   restoreStream(events, sequenceKey) {
     const ordered = [...events.values()].sort((a, b) => a.event.seq - b.event.seq);
@@ -71,14 +92,14 @@ export class DiscordRepository extends Repository {
     const run = this.tail.then(async () => {
       if (this.failed) throw new Error('Almacenamiento Discord en estado incierto; reinicia el bot.');
       validate();
-      const operational = this.getCommandsChannel && (op === 'accept' || op === 'panel');
-      const sequenceKey = operational ? 'commandsSequence' : 'sequence';
+      const operational = this.getDatabaseChannel && (op === 'accept' || op === 'panel');
+      const sequenceKey = operational ? 'operationsSequence' : 'sequence';
       const event = { seq: this[sequenceKey] + 1, op, args };
       let prefix = PREFIX;
-      if (this.getCommandsChannel) prefix = operational ? COMMANDS_PREFIX : archivePrefix(await this.getChannel());
+      if (this.getDatabaseChannel) prefix = operational ? COMMANDS_PREFIX : archivePrefix(await this.getChannel());
       const content = prefix + JSON.stringify(event);
       if (content.length > 2000) throw new Error('Evento excede límite Discord');
-      const channel = await (this.getCommandsChannel ?? this.getChannel)();
+      const channel = await (this.getDatabaseChannel ?? this.getChannel)();
       try {
         await channel.send({ content, allowedMentions: { parse: [] } });
         const result = this.apply(event);

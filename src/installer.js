@@ -8,6 +8,8 @@ export const commandsName = 'thgm-commands';
 export const installerRoleName = 'thgm-installer-user';
 const statePrefix = 'THGM-CONFIG/1\n';
 const partPrefix = 'THGM-CONFIG-PART/1\n';
+const configArchivePrefix = 'THGM-CONFIG-ARCHIVE/1 ';
+const internalChannels = { configChannel: 'thgm-config', databaseChannel: 'thgm-database' };
 const reason = 'THGM Forever: instalación autorizada';
 export const channelKeys = ['rulesChannel', 'registrationChannel', 'storageChannel'];
 export const resourceNames = {
@@ -86,6 +88,33 @@ export class Installer {
     return matches[0] ?? null;
   }
 
+  botOnlyPermissions() {
+    return [
+      { id: this.guild.id, type: OverwriteType.Role, deny: [P.ViewChannel] },
+      { id: this.botId, type: OverwriteType.Member, allow: botChannelPermissions },
+    ];
+  }
+
+  async internalStorage(commands, create = false) {
+    const channels = [...(await this.guild.channels.fetch()).values()].filter(Boolean);
+    const storage = {};
+    for (const [key, name] of Object.entries(internalChannels)) {
+      const topic = `THGM-INTERNAL/1 ${this.botId}/${commands.id}/${key}`;
+      const matches = channels.filter(channel => channel.name === name || channel.topic === topic);
+      let [channel] = matches;
+      if (matches.length > 1 || (channel && (channel.topic !== topic || channel.type !== ChannelType.GuildText))) {
+        throw new UserError(`El canal #${name} ya existe y no pertenece a esta instalación del bot.`);
+      }
+      if (!channel && create) {
+        channel = await this.guild.channels.create({
+          name, topic, type: ChannelType.GuildText, reason, permissionOverwrites: this.botOnlyPermissions(),
+        });
+      }
+      storage[key] = channel ? await this.requirePrivate(channel) : null;
+    }
+    return storage;
+  }
+
   async read(channel) {
     if (!channel) return null;
     for await (const message of botMessages(channel, this.botId, statePrefix)) {
@@ -117,6 +146,46 @@ export class Installer {
     await send(statePrefix + text);
   }
 
+  async persistInstallation(commands, state, storage) {
+    if ((state.configChannelId && state.configChannelId !== storage.configChannel?.id) ||
+        (state.databaseChannelId && state.databaseChannelId !== storage.databaseChannel?.id)) {
+      throw new UserError('Falta un canal interno con datos de la instalación.');
+    }
+    const { configChannel, databaseChannel } = storage.configChannel && storage.databaseChannel
+      ? storage : await this.internalStorage(commands, true);
+    if (!state.configChannelId) {
+      Object.assign(state, { configChannelId: configChannel.id, databaseChannelId: databaseChannel.id });
+      await this.save(configChannel, state);
+    }
+    await this.archiveConfiguration(commands, configChannel, state.installLanguage);
+    return configChannel;
+  }
+
+  async archiveConfiguration(commands, configChannel, language) {
+    const messages = [];
+    for await (const message of botMessages(commands, this.botId, 'THGM-CONFIG')) {
+      if (message.content.startsWith(statePrefix) || message.content.startsWith(partPrefix)) messages.push(message);
+    }
+    if (!messages.length) return;
+    const archived = new Map();
+    for await (const message of botMessages(configChannel, this.botId, configArchivePrefix)) {
+      const newline = message.content.indexOf('\n');
+      archived.set(message.content.slice(configArchivePrefix.length, newline), message.content.slice(newline + 1));
+    }
+    for (const message of messages) {
+      const previous = archived.get(message.id);
+      if (previous !== undefined && previous !== message.content) throw new UserError('Las copias de configuración no coinciden.');
+      if (previous === undefined) {
+        await configChannel.send({ content: `${configArchivePrefix}${message.id}\n${message.content}`,
+          nonce: message.id, enforceNonce: true, allowedMentions: { parse: [] } });
+      }
+    }
+    for (const message of messages) {
+      const content = language === 'en' ? 'Configuration archived in #thgm-config.' : 'Configuración archivada en #thgm-config.';
+      await message.edit({ content, allowedMentions: { parse: [] } });
+    }
+  }
+
   async makePrivate(channel, installerId, me) {
     const viewers = new Map([[this.botId, OverwriteType.Member], [installerId, OverwriteType.Member]]);
     const entries = restrictedVisibility(channel, this.guild.id, viewers);
@@ -136,7 +205,11 @@ export class Installer {
     const allowed = new Set([this.botId, installerId]);
     const exposed = [...fresh.permissionOverwrites.cache.values()].some(entry =>
       entry.allow.has(P.ViewChannel, false) && (entry.type !== OverwriteType.Member || !allowed.has(entry.id)));
-    if (exposed) throw new UserError('El canal thgm-commands concedió acceso a otra persona o rol. Ejecuta /thgm-start para protegerlo de nuevo.');
+    if (exposed) {
+      throw new UserError(installerId
+        ? 'El canal thgm-commands concedió acceso a otra persona o rol. Ejecuta /thgm-start para protegerlo de nuevo.'
+        : 'Un canal interno concedió acceso a otra persona o rol.');
+    }
     return fresh;
   }
 
@@ -144,8 +217,12 @@ export class Installer {
     const member = await this.actor(userId);
     const me = await this.bot();
     let channel = await this.commands();
+    const storage = channel ? await this.internalStorage(channel) : {};
     const marker = `THGM-INSTALLER/1 ${this.botId}/${userId}`;
-    const current = await this.read(channel);
+    const current = await this.read(storage.configChannel) ?? await this.read(channel);
+    if (!current && storage.databaseChannel && !storage.configChannel) {
+      throw new UserError('Falta un canal interno con datos de la instalación.');
+    }
     const ownerPrefix = `THGM-INSTALLER/1 ${this.botId}/`;
     const earlierInstaller = channel?.topic?.startsWith(ownerPrefix) ? channel.topic.slice(ownerPrefix.length) : null;
     const state = current ?? { installerId: earlierInstaller ?? userId, installerRole: null };
@@ -154,8 +231,7 @@ export class Installer {
       channel = await this.guild.channels.create({
         name: commandsName, type: ChannelType.GuildText, topic: marker, reason,
         permissionOverwrites: [
-          { id: this.guild.id, type: OverwriteType.Role, deny: [P.ViewChannel] },
-          { id: this.botId, type: OverwriteType.Member, allow: botChannelPermissions },
+          ...this.botOnlyPermissions(),
           { id: userId, type: OverwriteType.Member, allow: installerChannelPermissions(me) },
         ],
       });
@@ -163,7 +239,7 @@ export class Installer {
       await this.makePrivate(channel, userId, me);
     }
     const privateChannel = await this.requirePrivate(channel, userId);
-    if (!current) await this.save(privateChannel, state);
+    const configChannel = await this.persistInstallation(privateChannel, state, storage);
     if (!state.installerRole) {
       const candidates = [...(await this.guild.roles.fetch()).values()].filter(role => role.name === installerRoleName);
       if (candidates.length > 1) throw new UserError('Hay más de un rol thgm-installer-user.');
@@ -171,7 +247,7 @@ export class Installer {
       await this.adapter.validateRole(role.id);
       if (role.permissions.bitfield !== 0n) throw new UserError('El rol thgm-installer-user debe estar sin permisos generales.');
       state.installerRole = role.id;
-      await this.save(privateChannel, state);
+      await this.save(configChannel, state);
     }
     await this.adapter.grantRole(member, state.installerRole, reason);
     return { channel: privateChannel, state };
@@ -180,10 +256,14 @@ export class Installer {
   async authorize(channelId, userId) {
     const channel = await this.commands();
     if (!channel || channel.id !== channelId) throw new UserError('Ejecuta /thgm-start y continúa en #thgm-commands.');
-    const state = await this.read(channel);
+    const storage = await this.internalStorage(channel);
+    const state = await this.read(storage.configChannel);
     const member = await this.actor(userId);
     if (!state || state.installerId !== userId || !member.roles.cache.has(state.installerRole)) {
       throw new UserError('Este comando está reservado al instalador autorizado.');
+    }
+    if (state.configChannelId !== storage.configChannel.id || state.databaseChannelId !== storage.databaseChannel?.id) {
+      throw new UserError('Falta un canal interno con datos de la instalación.');
     }
     return { channel: await this.requirePrivate(channel, userId), state, member };
   }
@@ -191,21 +271,29 @@ export class Installer {
   resources(channel, state) {
     if (!state?.ready) return null;
     return { ...state.channels, ...state.roles, commandsChannel: channel.id, installerId: state.installerId,
+      databaseChannel: state.databaseChannelId,
       language: state.language, recruitmentChannel: null, recruiterRole: null };
   }
 
   async load() {
     const channel = await this.commands();
-    const state = await this.read(channel);
-    if (!state?.ready) return null;
-    await this.requirePrivate(channel, state.installerId);
+    if (!channel) return null;
+    const storage = await this.internalStorage(channel);
+    const state = await this.read(storage.configChannel) ?? await this.read(channel);
+    if (!state && storage.databaseChannel && !storage.configChannel) {
+      throw new UserError('Falta un canal interno con datos de la instalación.');
+    }
+    if (!state) return null;
+    const commands = await this.requirePrivate(channel, state.installerId);
+    await this.persistInstallation(commands, state, storage);
     return this.resources(channel, state);
   }
 
   async existingChoices(channel, state, existingRules = null) {
     const channels = await this.guild.channels.fetch();
     const names = new Map([...channels.values()].filter(Boolean).map(item => [item.id, item.name]));
-    const excluded = new Set([channel.id, existingRules, ...Object.values(state.channels ?? {})]);
+    const excluded = new Set([channel.id, state.configChannelId, state.databaseChannelId,
+      existingRules, ...Object.values(state.channels ?? {})]);
     return [...channels.values()]
       .filter(item => item && eligible.has(item.type) && !excluded.has(item.id))
       .map(item => ({ id: item.id, label: item.parentId ? `${names.get(item.parentId) ?? '—'} / ${item.name}` : item.name }))
@@ -255,6 +343,7 @@ export class Installer {
 
   async apply(channel, state, member, plan) {
     const me = await this.bot();
+    const configChannel = await this.requirePrivate({ id: state.configChannelId });
     const oldPlan = state.pendingPlan;
     if (!oldPlan) {
       for (const [id, expected] of Object.entries(plan.targets)) {
@@ -266,10 +355,10 @@ export class Installer {
       state.pendingPlan = plan;
       state.roles ??= {};
       state.channels ??= {};
-      await this.save(channel, state);
+      await this.save(configChannel, state);
     }
     const config = state.pendingPlan;
-    if (!state.ready) await this.provision(channel, state, config);
+    if (!state.ready) await this.provision(configChannel, state, config);
     for (const [id, expected] of Object.entries(config.targets)) {
       const target = await this.target(id, member, me);
       const entries = restrictedVisibility(target, this.guild.id, new Map([
@@ -285,7 +374,7 @@ export class Installer {
       ready: true, language: config.language, installLanguage: config.installLanguage, placements: config.placements,
       protected: [...new Set([...(state.protected ?? []), ...Object.keys(config.targets)])], pendingPlan: null,
     });
-    await this.save(channel, state);
+    await this.save(configChannel, state);
     return this.resources(channel, state);
   }
 

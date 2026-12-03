@@ -36,6 +36,9 @@ El bot necesita Gestionar canales, Gestionar roles y Gestionar apodos.|The bot n
 Debe existir un único canal de texto llamado thgm-commands.|There must be a single text channel named thgm-commands.
 La configuración guardada está incompleta.|The saved configuration is incomplete.
 El canal thgm-commands concedió acceso a otra persona o rol. Ejecuta /thgm-start para protegerlo de nuevo.|Another person or role has access to thgm-commands. Run /thgm-start to secure it again.
+Un canal interno concedió acceso a otra persona o rol.|Another person or role has access to an internal channel.
+Falta un canal interno con datos de la instalación.|An internal channel with installation data is missing.
+Las copias de configuración no coinciden.|The configuration copies do not match.
 El asistente está reservado al instalador que lo inició.|Only the installer who started this setup can use it.
 Hay más de un rol thgm-installer-user.|There is more than one thgm-installer-user role.
 El rol thgm-installer-user debe estar sin permisos generales.|The thgm-installer-user role must have no server-wide permissions.
@@ -62,6 +65,8 @@ export function userMessage(language, error) {
     : 'Ocurrió un error. Consulta a un administrador si persiste.';
   if (!(error instanceof UserError)) return fallback;
   if (language !== 'en') return error.message;
+  const internalChannel = /^El canal #(thgm-(?:config|database)) ya existe y no pertenece a esta instalación del bot\.$/.exec(error.message);
+  if (internalChannel) return `#${internalChannel[1]} already exists and does not belong to this bot installation.`;
   const channel = /^Faltan permisos para proteger el canal (\d+)\.$/.exec(error.message);
   return channel ? `Permissions are missing to protect channel ${channel[1]}.` : messages[error.message] ?? fallback;
 }

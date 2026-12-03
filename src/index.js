@@ -44,16 +44,19 @@ async function activateRegistration(resources, { publish = false } = {}) {
   const config = { ...hostConfig, ...resources };
   const adapter = new DiscordAdapter(guild, config);
   await adapter.validate();
-  if (runtime && runtime.config.storageChannel === resources.storageChannel && runtime.config.commandsChannel === resources.commandsChannel) {
+  if (runtime && runtime.config.storageChannel === resources.storageChannel &&
+      runtime.config.commandsChannel === resources.commandsChannel && runtime.config.databaseChannel === resources.databaseChannel) {
     Object.assign(runtime.config, resources);
   } else {
-    const getCommands = config.commandsChannel
+    const getDatabase = config.databaseChannel ? async () => installer.requirePrivate({ id: config.databaseChannel }) : null;
+    const getFormer = config.commandsChannel
       ? async () => installer.requirePrivate({ id: config.commandsChannel }, config.installerId)
       : null;
-    const repo = new DiscordRepository(() => adapter.storageChannel(), client.user.id, getCommands);
+    const repo = new DiscordRepository(() => adapter.storageChannel(), client.user.id, getDatabase, getFormer);
     try {
-      await repo.restore((message, row) => adapter.replaceLegacyRecord(message, row));
-      if (getCommands) await adapter.enableRecruiterRecords();
+      const archivedNotice = config.language === 'en' ? 'Event archived in #thgm-database.' : 'Evento archivado en #thgm-database.';
+      await repo.restore((message, row) => adapter.replaceLegacyRecord(message, row), archivedNotice);
+      if (getDatabase) await adapter.enableRecruiterRecords();
       for (const command of registrationCommands(config)) await guild.commands.create(command.toJSON());
     } catch (error) {
       repo.close();
@@ -83,6 +86,7 @@ client.once(Events.ClientReady, async () => {
     guild = await client.guilds.fetch(hostConfig.guildId);
     installer = new Installer(guild, client.user.id);
     setupUI = new SetupUI(installer, activate);
+    setupUI.busy = true;
     for (const command of setupCommands) await guild.commands.create(command.toJSON());
     console.log(`THGM Forever conectado a ${guild.name} | /thgm-start disponible`);
     try {
@@ -90,6 +94,8 @@ client.once(Events.ClientReady, async () => {
       if (resources) await activate(resources);
     } catch (error) {
       console.error('Configuración pendiente. Revisa /thgm-configurar:', error.message);
+    } finally {
+      setupUI.busy = false;
     }
   } catch (error) {
     console.error('Inicio fallido:', error.message);

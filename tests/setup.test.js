@@ -63,7 +63,10 @@ function fixture() {
             },
           },
           async send({ content }) {
-            const message = { id: String(nextId++), author: { id: botId }, content };
+            const message = {
+              id: String(nextId++), author: { id: botId }, content,
+              async edit(update) { this.content = update.content; },
+            };
             messages.push(message);
             return message;
           },
@@ -202,7 +205,18 @@ test('El inicio reutiliza el canal y solo autoriza al administrador que inició 
   assert.equal(f.roles.get(state.installerRole).permissions.bitfield, 0n);
   assert.ok(channel.permissionOverwrites.cache.get(f.guild.id).deny.has(Permissions.ViewChannel));
   assert.equal((await installer.start(member.id)).state.installerRole, state.installerRole);
-  assert.equal(f.channels.size, 1);
+  assert.equal(f.channels.size, 3);
+  for (const [id, name] of [[state.configChannelId, 'thgm-config'], [state.databaseChannelId, 'thgm-database']]) {
+    const internal = f.channels.get(id);
+    assert.equal(internal.name, name);
+    const overwrites = internal.permissionOverwrites.cache;
+    assert.deepEqual([...overwrites.keys()], [f.guild.id, f.botId]);
+    assert.ok(overwrites.get(f.guild.id).deny.has(Permissions.ViewChannel));
+    assert.ok(overwrites.get(f.botId).allow.has([Permissions.ViewChannel, Permissions.SendMessages, Permissions.ReadMessageHistory]));
+    overwrites.set(other.id, { id: other.id, type: OverwriteType.Member, allow: new PermissionsBitField(Permissions.ViewChannel) });
+    await assert.rejects(installer.authorize(channel.id, member.id), /Un canal interno concedió acceso/);
+    overwrites.delete(other.id);
+  }
   assert.equal(f.roles.size, 1);
   other.roles.cache.add(state.installerRole);
   await assert.rejects(installer.start(other.id), /reservado al instalador/);
@@ -236,7 +250,7 @@ test('Instala recursos en inglés y protege solamente los canales autorizados', 
   assert.equal(f.channels.get(config.registrationChannel).parentId, category.id);
   assert.equal(f.channels.get(config.storageChannel).name, 'records');
   assert.equal(f.roles.get(config.accessRole).name, 'Basic Access');
-  assert.equal(f.channels.size, 7);
+  assert.equal(f.channels.size, 9);
   const acl = existing.permissionOverwrites.cache;
   assert.ok(acl.get(f.guild.id).deny.has(Permissions.ViewChannel));
   assert.ok(acl.get(config.accessRole).allow.has(Permissions.ViewChannel));
@@ -245,17 +259,60 @@ test('Instala recursos en inglés y protege solamente los canales autorizados', 
   assert.ok(!acl.get(legacy.id).allow.has(Permissions.ViewChannel));
   assert.ok(outside.permissionOverwrites.cache.get(legacy.id).allow.has(Permissions.ViewChannel));
   const choices = await installer.existingChoices(channel, state);
-  assert.ok(channel.id !== config.storageChannel && choices.every(item => !Object.values(state.channels).includes(item.id)));
+  const managed = [channel.id, state.configChannelId, state.databaseChannelId, ...Object.values(state.channels)];
+  assert.ok(choices.every(item => !managed.includes(item.id)));
   assert.deepEqual(await new Installer(f.guild, f.botId).load(), config);
 });
 
-test('Guarda todo el plan en el canal de comandos aunque supere un mensaje', async () => {
+test('Guarda todo el plan en el canal interno aunque supere un mensaje', async () => {
   const f = fixture();
   const installer = new Installer(f.guild, f.botId);
   const { channel, state } = await installer.start(f.createMember().id);
   state.choices = Array.from({ length: 300 }, (_, index) => String(100000000000000000n + BigInt(index)));
-  await installer.save(channel, state);
-  assert.deepEqual(await installer.read(channel), state);
+  const config = f.channels.get(state.configChannelId);
+  await installer.save(config, state);
+  assert.deepEqual(await installer.read(config), state);
+  assert.equal(await installer.read(channel), null);
+});
+
+test('Migra una configuración existente y retoma el traslado tras perder una respuesta', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const channel = await f.guild.channels.create({
+    name: 'thgm-commands', permissionOverwrites: installer.botOnlyPermissions(),
+  });
+  const old = { installerId: member.id, installerRole: null, ready: true, installLanguage: 'es',
+    protected: Array.from({ length: 140 }, (_, index) => String(100000000000000000n + BigInt(index))) };
+  await installer.save(channel, old);
+  const oldMessages = [...(await channel.messages.fetch({ limit: 100 })).values()];
+  const before = oldMessages.map(message => message.content);
+  const edit = oldMessages[0].edit;
+  oldMessages[0].edit = async () => { throw new Error('Respuesta perdida'); };
+  await assert.rejects(installer.load(), /Respuesta perdida/);
+  assert.deepEqual(oldMessages.map(message => message.content), before);
+
+  oldMessages[0].edit = edit;
+  const resources = await new Installer(f.guild, f.botId).load();
+  const { configChannel, databaseChannel } = await installer.internalStorage(channel);
+  assert.equal(resources.databaseChannel, databaseChannel.id);
+  assert.deepEqual(await installer.read(configChannel), { ...old, configChannelId: configChannel.id, databaseChannelId: databaseChannel.id });
+  assert.equal(await installer.read(channel), null);
+  const archived = [...(await configChannel.messages.fetch({ limit: 100 })).values()]
+    .filter(message => message.content.startsWith('THGM-CONFIG-ARCHIVE/1 '));
+  assert.deepEqual(archived.map(message => message.content.slice(message.content.indexOf('\n') + 1)).reverse(), before);
+  f.channels.delete(databaseChannel.id);
+  await assert.rejects(installer.load(), /Falta un canal interno/);
+});
+
+test('Rechaza adoptar un canal interno existente que no creó el bot', async () => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const channel = await f.guild.channels.create({ name: 'thgm-config', topic: 'Canal ajeno' });
+  await assert.rejects(installer.start(member.id), /no pertenece a esta instalación/);
+  assert.equal(channel.topic, 'Canal ajeno');
+  assert.equal(channel.permissionOverwrites.cache.size, 0);
 });
 
 test('Reanuda la instalación nueva después de una respuesta perdida al crear un rol', async () => {
@@ -276,7 +333,7 @@ test('Reanuda la instalación nueva después de una respuesta perdida al crear u
   const saved = await resumed.authorize(channel.id, member.id);
   const resources = await resumed.apply(saved.channel, saved.state, saved.member, saved.state.pendingPlan);
   assert.equal(f.roles.size, 5);
-  assert.equal(f.channels.size, 4);
+  assert.equal(f.channels.size, 6);
   assert.equal(f.roles.get(resources.rulesRole).name, 'Aceptar Reglas');
 });
 
@@ -316,12 +373,12 @@ test('El asistente pide el idioma y la ubicación de cada canal por separado', a
   assert.match(reply.content, /canales existentes/);
   await click('review');
   assert.match(reply.content, /Basic Access/);
-  assert.equal(f.channels.size, 1);
+  assert.equal(f.channels.size, 3);
   await click('confirm');
   assert.match(reply.content, /THGM Forever está activo/);
   assert.equal(activated.resources.language, 'en');
   assert.equal(activated.options.publish, true);
-  assert.equal(f.channels.size, 4);
+  assert.equal(f.channels.size, 6);
 });
 
 test('La protección modifica solo el bit de visibilidad para roles existentes', () => {

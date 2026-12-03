@@ -33,7 +33,7 @@ flowchart TD
  UI --> S[RegistrationService]
  S --> D[Reglas de dominio]
  S --> R[DiscordRepository]
- R --> J[Canal privado Discord: journal]
+ R --> J[Canal privado thgm-database]
  R --> M[SQLite en RAM, proyección descartable]
  S --> A[DiscordAdapter]
  A --> G[Roles, apodos y mensajes Discord]
@@ -57,9 +57,9 @@ flowchart TD
 
 ## Modelo de persistencia
 
-El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-commands`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela guarda aceptación de reglas y referencias de paneles en `THGM-OPERATIONS/1` en ese mismo canal y mantiene los eventos de personajes en un journal identificado por el ID del canal de registros.
+El asistente guarda la identidad del instalador, los idiomas, los recursos y el progreso como mensajes propios `THGM-CONFIG/1` en `#thgm-config`. Si el plan supera un mensaje, guarda fragmentos y publica la matriz de referencias al final. La pasarela guarda la aceptación de reglas y las referencias de paneles en `THGM-OPERATIONS/1` en `#thgm-database`. Ahí también guarda los eventos de personajes en un journal identificado por el ID del canal de registros.
 
-Al actualizar una instalación de `/thgm-start`, el bot verifica y copia los eventos existentes a `#thgm-commands` antes de editar sus mensajes originales. La cola publica una ficha legible por personaje y reconoce las que ya se publicaron o convirtieron. El rol Reclutadores recibe acceso al canal de registros después de la conversión. [Edición de mensajes en Discord](https://docs.discord.com/developers/resources/message#edit-message)
+Al actualizar una instalación de `/thgm-start`, el bot crea los dos canales internos y verifica su privacidad. Copia la configuración y los eventos desde `#thgm-commands` y las versiones técnicas de registros anteriores a sus destinos antes de editar los mensajes originales. Una copia existente se compara con el origen para reanudar el traslado. La cola publica una ficha legible por personaje y reconoce las que ya se publicaron o convirtieron. El rol Reclutadores recibe acceso al canal de registros después de la conversión. [Edición de mensajes en Discord](https://docs.discord.com/developers/resources/message#edit-message)
 
 Las instalaciones anteriores conservan el formato y la ubicación original de sus mensajes. La protección de canales existentes requiere revisar y confirmar una selección explícita. La modificación abarca el permiso Ver canal en los canales elegidos y preserva los demás bits. Los miembros habituales de las pasarelas anteriores vuelven a completar el ingreso para recibir los roles nuevos.
 
@@ -92,7 +92,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 | A12 | Registrar desde propietario | Error de apodo por jerarquía, registro conservado |
 | A13 | Denegar escritura al journal | No confirmar un registro nuevo. Revisa el historial antes de restaurar permisos y reinicia si el bot indica una escritura incierta |
 | A14 | Cambiar nombre durante formulario | Exige actualizar vista previa |
-| A15 | Verificar permisos del journal con usuario común | No puede ver registros ni escribir |
+| A15 | Verificar permisos con un miembro sin roles y con Reclutadores | El miembro no ve los canales internos ni las fichas. Reclutadores ve las fichas y los canales internos permanecen ocultos. |
 | A16 | Reiniciar con >100 mensajes | Historial recuperado por paginación |
 
 ## Decisiones explícitas y pendientes
