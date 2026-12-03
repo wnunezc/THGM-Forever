@@ -21,6 +21,9 @@ function channel(id) {
       return message;
     },
     messages: {
+      async edit(id, payload) {
+        return rows.find(message => message.id === id).edit(payload);
+      },
       async fetch({ before, limit }) {
         return new Map(rows.filter(message => !before || BigInt(message.id) < BigInt(before))
           .slice(-limit).reverse().map(message => [message.id, message]));
@@ -32,6 +35,34 @@ test('Discord journal replay restores records, panels, outbox and principal',asy
 test('Concurrent duplicate is rejected before journal append',async()=>{const ch=channel();const r=new DiscordRepository(()=>ch,'bot');const res=await Promise.allSettled([r.add('g','a','A',d),r.add('g','b','B',d)]);assert.equal(res.filter(x=>x.status==='fulfilled').length,1);assert.equal(r.sequence,1);r.close();});
 test('Missing journal event is detected',async()=>{const ch=channel();let r=new DiscordRepository(()=>ch,'bot');await r.accept('g','u','Base');await r.add('g','u','Base',d);r.close();ch.rows.shift();r=new DiscordRepository(()=>ch,'bot');await assert.rejects(r.restore(),/incompleto/);r.close();});
 test('Storage write failure blocks further writes',async()=>{const ch=channel();ch.send=async()=>{throw Error('offline')};const r=new DiscordRepository(()=>ch,'bot');await assert.rejects(r.accept('g','u','Base'));await assert.rejects(r.add('g','u','Base',d),/incierto/);assert.equal(r.list('g','u').length,0);r.close();});
+
+test('Una edición rechaza otros dueños y vistas viejas, y se recupera desde los eventos', async t => {
+  const storage = channel();
+  const initial = new DiscordRepository(() => storage, 'bot');
+  t.after(() => initial.close());
+  const id = await initial.add('g', 'u', 'Jugador', d);
+  const other = { ...d, name: 'Otro Nombre', key: 'otro nombre' };
+  await initial.add('g', 'other', 'Otro', other);
+  const prior = initial.character('g', 'u', id);
+  const sequence = initial.sequence;
+  await assert.rejects(initial.editCharacter('g', 'other', id, d, 0), /no encontrado/);
+  await assert.rejects(initial.editCharacter('g', 'u', id, other, 0), /ya está registrado/);
+  assert.equal(initial.sequence, sequence);
+  const changed = { ...d, name: 'Guld Nuevo', key: 'guld nuevo', professions: ['Sastrería'] };
+  await initial.editCharacter('g', 'u', id, changed, 0);
+  await assert.rejects(initial.editCharacter('g', 'u', id, d, 0), /personaje cambió/);
+  await initial.reported(1, undefined, 0);
+  assert.equal(initial.pendingReports('g').find(row => row.id === id).revision, 1);
+  const restored = new DiscordRepository(() => storage, 'bot');
+  t.after(() => restored.close());
+  await restored.restore();
+  const row = restored.character('g', 'u', id);
+  assert.equal(row.name, changed.name);
+  assert.equal(row.created_at, prior.created_at);
+  assert.equal(row.is_main, prior.is_main);
+  assert.equal(row.professions, '["Sastrería"]');
+  assert.equal(restored.pendingReports('g').find(record => record.id === id).revision, 1);
+});
 
 test('La validación previa del canal permite reintentar sin perder secuencia', async t => {
   const ch = channel();

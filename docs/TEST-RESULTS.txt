@@ -199,3 +199,10 @@ Acceso directo a inscripción del 3 de diciembre de 2026
 
 - npm.cmd run check pasó. npm.cmd test ejecutó 44 pruebas y todas pasaron.
 - Tras aceptar las reglas, la prueba comprueba el botón de enlace en español e inglés y la URL del canal de inscripción de cada servidor. Queda pendiente abrirlo en el cliente real de Discord.
+
+Edición de personajes y combinaciones de Forever del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 46 pruebas y todas pasaron.
+- La prueba de integración registró un paladín no-muerto, editó su nombre con un formulario precargado, comprobó el apodo y recuperó los cambios en el mismo mensaje de ficha tras reiniciar.
+- La recuperación de eventos comprobó la pertenencia de la ficha, los duplicados, las vistas de edición desactualizadas y los avisos de revisiones anteriores. Se validaron las seis combinaciones nuevas y las clases de Cielonato por facción.
+- Queda pendiente probar el formulario de edición en Discord.

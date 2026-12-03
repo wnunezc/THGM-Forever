@@ -13,7 +13,7 @@ Proyecto Node.js 22.13+ con discord.js 14.28.1. El dominio, los servicios, la pe
 | Instalación guiada desde Discord | La versión anterior se observó en el laboratorio. La selección de idioma en un clic, las ubicaciones y la protección por selección quedan pendientes de aceptación en Discord. |
 | Panel de normas / aceptación | Implementado, UI real pendiente |
 | Etiqueta Aceptar Reglas | Implementado y simulado |
-| Wizard privado raza/clase/función/profesiones | Implementado, catálogo provisional, UI real pendiente |
+| Wizard privado raza/clase/función/profesiones | Registro y edición implementados. Las nuevas combinaciones de raza y clase se validaron con el anuncio de Blizzard. |
 | Modal nombre/apellido, confirmación | Implementado, UI real pendiente |
 | Apodo Discord actual (Personaje) | Implementado y simulado |
 | Etiqueta Personaje Registrado | Implementado y simulado |
@@ -64,7 +64,9 @@ Al actualizar una instalación de `/thgm-start`, el bot crea los dos canales int
 
 Las instalaciones anteriores conservan el formato y la ubicación original de sus mensajes. La protección de canales existentes requiere revisar y confirmar una selección explícita. El rol de acceso recibe Ver canal y Enviar mensajes. En foros y canales multimedia recibe también Enviar mensajes en hilos para participar en publicaciones. Puedes seleccionar de nuevo los canales protegidos antes de esta actualización. La pasarela conserva los permisos ajenos a esta operación. [Permisos de hilos en Discord](https://docs.discord.com/developers/topics/permissions#inherited-permissions-threads)
 
-Eventos versionados en mensajes del canal privado: accept, add, main, reported, panel. Número de secuencia monotónico. El bot espera confirmación del envío antes de aplicar la mutación al índice RAM. Si falla envío o proyección, bloquea mutaciones hasta reinicio. Durante replay verifica secuencia; solo procesa mensajes propios con prefijo. Se guardan timestamps de aceptación/registro/reporte. La cola de reconciliación se recompone de usuarios conocidos; las notificaciones pendientes se reconstruyen de registros y eventos reported. Unicidad por guild y nombre normalizado; principal único por usuario. No se guardan credenciales ni archivos de datos en Discord. No se requiere proveedor externo de almacenamiento. SQLite en memoria es solo una dependencia integrada de Node. No hay transacciones distribuidas con Discord; una respuesta ambigua requiere revisar/reiniciar, y pueden duplicarse avisos o paneles si cae entre envío y registro de confirmación. Un journal eliminado total o parcialmente al final puede no ser detectable. La eliminación de registros a petición y la recuperación avanzada quedan pendientes; no usar en producción hasta establecer política de retención y privacidad.
+Eventos versionados en mensajes del canal privado: accept, add, edit, main, reported, panel. Número de secuencia monotónico. El bot espera confirmación del envío antes de aplicar la mutación al índice RAM. Si falla envío o proyección, bloquea mutaciones hasta reinicio. Durante replay verifica secuencia; solo procesa mensajes propios con prefijo. Se guardan timestamps de aceptación/registro/reporte. La cola de reconciliación se recompone de usuarios conocidos; las notificaciones pendientes se reconstruyen de registros y eventos reported. Unicidad por guild y nombre normalizado; principal único por usuario. No se guardan credenciales ni archivos de datos en Discord. No se requiere proveedor externo de almacenamiento. SQLite en memoria es solo una dependencia integrada de Node. No hay transacciones distribuidas con Discord; una respuesta ambigua requiere revisar/reiniciar, y pueden duplicarse avisos o paneles si cae entre envío y registro de confirmación. Un journal eliminado total o parcialmente al final puede no ser detectable. La eliminación de registros a petición y la recuperación avanzada quedan pendientes; no usar en producción hasta establecer política de retención y privacidad.
+
+El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recuperación, las fichas anteriores empiezan en revisión 0 y los avisos históricos se asocian a esa revisión. Cada edición aumenta la revisión y vuelve a poner su ficha en la cola. Una confirmación de aviso de una revisión anterior mantiene pendiente la ficha nueva. Para recuperar un historial que ya contiene ediciones se requiere una versión que lea el evento `edit`.
 
 ## Flujo de pasarela
 
@@ -73,7 +75,7 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 3. Guardar evento en Discord antes de aplicar roles; asignar etiqueta registrada y rol técnico cuando hay ambas condiciones; modificar apodo del principal.
 4. En una instalación anterior con canal de avisos configurado, publicar el aviso a reclutadores y reintentar si falla.
 5. Reclutadores realizan validación en juego manual. No se asigna rango de miembro del juego.
-6. Ver personajes, elegir principal; al reiniciar se reconstruyen desde Discord.
+6. Ver personajes, elegir el principal o editar una ficha propia. La edición actualiza la ficha de reclutamiento y sincroniza el apodo si corresponde. Al reiniciar se recuperan los cambios desde Discord.
 
 ## Pruebas de aceptación (pendientes en Discord real)
 
@@ -96,11 +98,12 @@ Eventos versionados en mensajes del canal privado: accept, add, main, reported, 
 | A15 | Verificar permisos con un miembro sin roles y con Reclutadores | El miembro no ve los canales internos ni las fichas. Reclutadores ve las fichas y los canales internos permanecen ocultos. |
 | A16 | Reiniciar con >100 mensajes | Historial recuperado por paginación |
 | A17 | Usar dos servidores con la misma cuenta y reiniciar el bot | Los comandos, permisos, fichas y sesiones se resuelven solo en el servidor que originó la interacción |
+| A18 | Editar el personaje principal desde **Ver mis personajes** | El bot conserva la ficha original, actualiza el apodo y recupera la edición después de reiniciar |
 
 ## Decisiones explícitas y pendientes
 
 - Para pruebas se puede usar la PC local. Para operar de forma continua se necesita un equipo de alojamiento. Una instancia atiende varios servidores y recupera los datos de los canales internos de cada uno. [Eventos de Discord](https://docs.discord.com/developers/events/gateway-events#guild-create)
 - Botón en lugar de reacción para aceptar reglas. Capturas originales usan reacción. Se usa el nombre visible actual, no se pregunta nombre base. Identidad y facción configurables, sin inventar IDs.
 - El rol técnico representa la condición de aceptar reglas y registrar un personaje. Tras confirmación, el asistente aplica permisos explícitos únicamente en los canales gestionados. El bot rechaza Administrador. Retirar reglas revoca el acceso. Retirar la etiqueta de personaje conserva el registro y la reconciliación restaura la etiqueta.
-- Catálogo de combinaciones y profesiones inicial clásico/provisional; validar en Forever. No se asignan roles de clase/función ni rangos de juego automáticamente; sí se registran y reportan. No se verifica titularidad ni pertenencia, evitar usar el nombre como prueba de identidad.
-- Tras validar la pasarela, quedan pendientes la revisión de reclutadores, la edición y eliminación de registros, la política de retención y privacidad, los roles opcionales de clase y función, la migración de registros anteriores y las copias de seguridad y recuperación. El escalado requiere autorización si incorpora servicios adicionales.
+- El catálogo incluye Cielonato y las seis combinaciones nuevas de Forever. Las funciones y profesiones siguen pendientes de validación en el cliente. El bot registra clase y función en la ficha, y la Guild verifica la titularidad.
+- Tras validar la pasarela, quedan pendientes la revisión de reclutadores, la eliminación de registros, la política de retención y privacidad, los roles opcionales de clase y función, la migración de registros anteriores y las copias de seguridad y recuperación. El escalado requiere autorización si incorpora servicios adicionales.

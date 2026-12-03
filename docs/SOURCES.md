@@ -23,6 +23,8 @@ Si se desea incorporar posteriormente código MIT, conservar avisos de copyright
 
 ## Documentación técnica
 
+- [WoW Forever ya disponible, Blizzard Latinoamérica](https://news.blizzard.com/es-mx/article/24315820/world-of-warcraft-forever-ya-disponible). Nombre Cielonato en español latinoamericano y seis combinaciones nuevas.
+- [Raza nueva y clases por facción, Blizzard](https://worldofwarcraft.blizzard.com/es-es/news/24302071/wow-forever-meet-the-new-skyborne). Clases de la raza por facción y nombre Célico en español de España.
 - https://discord.com/developers/applications
 - https://discord.com/developers/docs/resources/application
 - https://discord.com/developers/docs/topics/permissions

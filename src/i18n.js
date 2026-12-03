@@ -14,6 +14,7 @@ Nombre inválido.|Invalid name.
 Escribe un nombre de hermandad de entre 1 y 100 caracteres en una sola línea.|Enter a guild name between 1 and 100 characters on a single line.
 Los datos del registro cambiaron. Pulsa Corregir para actualizar la vista previa.|The registration details changed. Select Correct to update the preview.
 Personaje no encontrado.|Character not found.
+El personaje cambió. Vuelve a abrirlo desde Ver mis personajes.|This character has changed. Open it again from View my characters.
 La sesión expiró. Pulsa Registrar personaje nuevamente.|This session expired. Select Register character again.
 Este formulario ya no está activo. Utiliza el último registro iniciado.|This form is no longer active. Use the latest registration you opened.
 El registro se está procesando. Espera un momento.|This registration is being processed. Please wait.
@@ -71,7 +72,7 @@ export function userMessage(language, error) {
 }
 
 const catalogEnglish = {
-  Horda: 'Horde', Alianza: 'Alliance', Orco: 'Orc', Trol: 'Troll', Tauren: 'Tauren', 'No-muerto': 'Undead',
+  Horda: 'Horde', Alianza: 'Alliance', Orco: 'Orc', Trol: 'Troll', Tauren: 'Tauren', 'No-muerto': 'Undead', Cielonato: 'Skyborne',
   Humano: 'Human', Enano: 'Dwarf', 'Elfo de la noche': 'Night Elf', Gnomo: 'Gnome',
   Guerrero: 'Warrior', Paladín: 'Paladin', Cazador: 'Hunter', Pícaro: 'Rogue', Sacerdote: 'Priest', Chamán: 'Shaman',
   Mago: 'Mage', Brujo: 'Warlock', Druida: 'Druid', Tanque: 'Tank', DPS: 'DPS', Sanador: 'Healer',

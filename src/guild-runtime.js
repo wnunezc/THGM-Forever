@@ -168,7 +168,7 @@ export class GuildRuntime {
       if (!(error instanceof UserError)) this.report('Interacción', error);
       const language = setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
       const response = { content: `⚠️ ${userMessage(language, error)}`, flags: MessageFlags.Ephemeral };
-      const deferredReply = command || ['thgm:start', 'thgm:accept'].includes(interaction.customId);
+      const deferredReply = command || ['thgm:start', 'thgm:accept', 'thgm:edit'].includes(interaction.customId);
       try {
         if (interaction.deferred && !interaction.replied && deferredReply) {
           await interaction.editReply({ content: response.content, embeds: [], components: [] });

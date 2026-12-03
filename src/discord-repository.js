@@ -4,6 +4,8 @@ import { botMessages } from './discord-history.js';
 const PREFIX='THGM-JOURNAL/1\n';
 const COMMANDS_PREFIX = 'THGM-OPERATIONS/1\n';
 const archivePrefix = storage => `THGM-JOURNAL/1 ${storage.id}\n`;
+const characterData = ({ name, key, race, className, combatRole, professions }) =>
+  ({ name, key, race, className, combatRole, professions });
 /** Append-only Discord journal; SQLite is only a disposable in-memory projection.
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */
@@ -42,8 +44,8 @@ export class DiscordRepository extends Repository {
     for (const { message } of [...formerJournal.values(), ...formerOperations.values()]) {
       await message.edit({ content: archivedNotice, allowedMentions: { parse: [] } });
     }
-    for (const { event, message } of original.values()) {
-      const row = event.op === 'add' ? this.find(event.args[0], event.args[3].key) : null;
+    for (const { event, message, characterId } of original.values()) {
+      const row = event.op === 'add' ? this.character(event.args[0], event.args[1], characterId) : null;
       await replaceLegacy(message, row);
     }
   }
@@ -81,13 +83,25 @@ export class DiscordRepository extends Repository {
   }
   restoreStream(events, sequenceKey) {
     const ordered = [...events.values()].sort((a, b) => a.event.seq - b.event.seq);
-    for (const { event } of ordered) {
+    for (const entry of ordered) {
+      const { event } = entry;
       if (event.seq !== this[sequenceKey] + 1) throw new Error('Registro Discord incompleto o duplicado; revisar historial antes de iniciar.');
-      this.apply(event);
+      const result = this.apply(event);
+      if (event.op === 'add') entry.characterId = result;
       this[sequenceKey] = event.seq;
     }
   }
-  apply(e){const {op,args}=e;switch(op){case 'accept':return super.accept(...args);case 'add':return super.add(...args);case 'main':return super.setMain(...args);case 'reported':return super.reported(...args);case 'panel':return super.savePanel(...args);default:throw new Error('Evento desconocido');}}
+  apply({ op, args }) {
+    switch (op) {
+      case 'accept': return super.accept(...args);
+      case 'add': return super.add(...args);
+      case 'edit': return super.editCharacter(...args);
+      case 'main': return super.setMain(...args);
+      case 'reported': return super.reported(...args);
+      case 'panel': return super.savePanel(...args);
+      default: throw new Error('Evento desconocido');
+    }
+  }
   commit(op, args, validate = () => {}) {
     const run = this.tail.then(async () => {
       if (this.failed) throw new Error('Almacenamiento Discord en estado incierto; reinicia el bot.');
@@ -114,8 +128,12 @@ export class DiscordRepository extends Repository {
     return run;
   }
   accept(g,u,base){return this.commit('accept',[g,u,base,new Date().toISOString()]);}
-  add(g,u,base,d){const record={name:d.name,key:d.key,race:d.race,className:d.className,combatRole:d.combatRole,professions:d.professions};return this.commit('add',[g,u,base,record,new Date().toISOString()],()=>{if(this.find(g,d.key))throw new UserError('El personaje ya está registrado en este servidor.');});}
+  add(g,u,base,d){return this.commit('add',[g,u,base,characterData(d),new Date().toISOString()],()=>{if(this.find(g,d.key))throw new UserError('El personaje ya está registrado en este servidor.');});}
+  editCharacter(guild, user, id, draft, revision) {
+    return this.commit('edit', [guild, user, id, characterData(draft), revision],
+      () => this.validateEdit(guild, user, id, draft, revision));
+  }
   setMain(g,u,id){return this.commit('main',[g,u,id],()=>{if(!this.list(g,u).some(c=>c.id===id))throw new Error('Personaje no encontrado.');});}
-  reported(id){return this.commit('reported',[id,new Date().toISOString()]);}
+  reported(id, at = new Date().toISOString(), revision = 0) { return this.commit('reported', [id, at, revision]); }
   savePanel(g,k,id){return this.commit('panel',[g,k,id]);}
 }

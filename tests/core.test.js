@@ -15,6 +15,20 @@ test('Nombre de dos partes y normalización',()=>{assert.equal(characterName(' G
 test('Apodo conserva nombre base y evita sufijos duplicados por contrato',()=>{assert.equal(nickname('Walter','Guld Anm'),'Walter (Guld Anm)');assert.ok(nickname('A'.repeat(32),'Guld Anm').length<=32);assert.throws(()=>nickname('A','x'.repeat(31)));assert.ok(!nickname('A😀😀😀','x'.repeat(23)).includes('\uFFFD'));});
 test('AND de permisos, cuatro combinaciones',()=>{for(const a of [false,true])for(const b of [false,true])assert.equal(accessState(a,b),a&&b);});
 test('Catálogo dependiente y límite de profesiones',()=>{validateSelection(catalog,'Horda',draft);assert.throws(()=>validateSelection(catalog,'Horda',{...draft,className:'Paladín'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,combatRole:'Tanque'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,professions:['Alquimia','Alquimia']}));});
+test('El catálogo incluye las combinaciones nuevas de Forever y distingue la facción del Cielonato', () => {
+  const additions = [
+    ['Horda', 'Orco', 'Mago'], ['Horda', 'Trol', 'Brujo'], ['Horda', 'No-muerto', 'Paladín'],
+    ['Alianza', 'Humano', 'Cazador'], ['Alianza', 'Gnomo', 'Sacerdote'], ['Alianza', 'Enano', 'Chamán'],
+  ];
+  for (const [faction, race, className] of additions) {
+    validateSelection(catalog, faction, { ...draft, race, className });
+  }
+  const shared = ['Guerrero', 'Cazador', 'Pícaro', 'Druida'];
+  assert.deepEqual([...catalog.races.Horda.Cielonato].sort(), [...shared, 'Chamán'].sort());
+  assert.deepEqual([...catalog.races.Alianza.Cielonato].sort(), [...shared, 'Mago'].sort());
+  assert.throws(() => validateSelection(catalog, 'Horda', { ...draft, race: 'Cielonato', className: 'Mago' }), /no válida/);
+  assert.throws(() => validateSelection(catalog, 'Alianza', { ...draft, race: 'Cielonato', className: 'Chamán' }), /no válida/);
+});
 test('Registro exige reglas; reglas solas no habilitan acceso',async t=>{const f=fixture(t);const m=f.user('u');const d=await f.service.preview(m,draft,'Guld','Anm');await assert.rejects(f.service.register(m,d));await f.service.accept(m);assert.ok(m.roles.cache.has('rules'));assert.ok(!m.roles.cache.has('access'));});
 test('Confirmar registro, roles, apodo, reporte y no duplicación de envío normal',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);const d=await f.service.preview(m,draft,'Guld','Anm');assert.equal(await f.service.register(m,d),true);assert.equal(m.nickname,'Walter (Guld Anm)');assert.ok(m.roles.cache.has('registered')&&m.roles.cache.has('access'));await f.service.flush();await f.service.flush();assert.equal(f.reports.length,1);assert.equal(f.reports[0][0].name,'Guld Anm');});
 test('Retirar reglas revoca acceso; reaceptar recupera acceso',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));m.roles.cache.delete('rules');await f.service.reconcile(m.id);assert.ok(!m.roles.cache.has('access'));await f.service.accept(m);assert.ok(m.roles.cache.has('access'));});

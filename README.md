@@ -65,7 +65,9 @@ Para habilitar escritura en canales protegidos con una versión anterior, selecc
 1. Antes de aceptar las reglas, confirma que la cuenta puede ver el canal de reglas. El canal de inscripción y los canales protegidos deben estar ocultos.
 2. Pulsa **Aceptar reglas**. En la confirmación privada, pulsa **Ir a inscripción** para abrir el canal. Los demás canales protegidos se habilitan tras registrar un personaje.
 3. Registra un personaje de prueba. Comprueba el apodo y el acceso a los canales que elegiste proteger.
-4. Reinicia el bot y verifica **Ver mis personajes**. Vuelve a abrir `/thgm-configurar` y verifica que reconoce los recursos existentes. [Pruebas de aceptación A01–A16](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
+4. Reinicia el bot y verifica **Ver mis personajes**. Vuelve a abrir `/thgm-configurar` y verifica que reconoce los recursos existentes. [Pruebas de aceptación](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
+
+Para modificar un personaje, abre **Ver mis personajes → Editar personaje**. Selecciona tu ficha, cambia los datos que necesites y pulsa **Continuar → Confirmar**. El bot actualiza la ficha publicada y sincroniza el apodo si es tu personaje principal.
 
 ## 3. Mantener el bot funcionando desde un alojamiento
 
@@ -80,6 +82,6 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 - Para una instalación anterior con los IDs definidos en el entorno, `DISCORD_GUILD_ID` identifica el servidor al que pertenecen esos recursos. El asistente de los demás servidores guarda sus recursos en Discord. [Plantilla de entorno](.env.example)
 - En instalaciones que ya usaron `/thgm-start`, el bot crea los canales internos al arrancar. Copia la configuración y los eventos técnicos a sus destinos antes de reemplazar los mensajes técnicos de `#thgm-commands` con avisos de archivado. Las fichas se consultan con el rol **Reclutadores**.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.
-- Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo inicial de razas, clases, funciones y profesiones sigue pendiente de validación en WoW Forever.
+- Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo de raza y clase incorpora las combinaciones publicadas por Blizzard para WoW Forever, incluido Cielonato. [Anuncio oficial de Blizzard](https://news.blizzard.com/es-mx/article/24315820/world-of-warcraft-forever-ya-disponible)
 
 [Estado del proyecto](MAESTRO-DESARROLLO.md) · [Arquitectura y pruebas de aceptación](docs/PROJECT.md) · [Resultados de pruebas](docs/TEST-RESULTS.txt)

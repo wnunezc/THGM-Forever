@@ -149,30 +149,41 @@ export class DiscordAdapter {
 
   async report(row, status) {
     const embed = this.characterCard(row, status);
-    if (!this.config.commandsChannel) {
-      const ch = await this.privateChannel(this.config.recruitmentChannel);
-      const role = this.config.recruiterRole;
-      await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: [embed], allowedMentions: { parse: [], roles: role ? [role] : [] } });
+    const channel = this.config.commandsChannel ? await this.storageChannel() : await this.privateChannel(this.config.recruitmentChannel);
+    const role = this.config.commandsChannel ? null : this.config.recruiterRole;
+    const payload = { content: role ? `<@&${role}>` : undefined, embeds: [embed],
+      allowedMentions: { parse: [], roles: role ? [role] : [] } };
+    if (!this.config.commandsChannel && row.revision === 0) {
+      const message = await channel.send(payload);
+      if (this.recordCards?.channelId === channel.id) this.recordCards.cards.set(String(row.id), message.id);
       return;
     }
-
-    const channel = await this.storageChannel();
-    if (!this.recordCards) {
-      const cards = new Set();
+    if (this.recordCards?.channelId !== channel.id) {
+      const cards = new Map();
       for await (const message of botMessages(channel, this.guild.members.me.id, '')) {
         for (const entry of message.embeds) {
-          const id = /^(?:Registro|Record) #(\d+)$/.exec(entry.footer?.text)?.[1];
-          if (id) cards.add(id);
+          const id = /^(?:Registro|Record|THGM • registro) #(\d+)$/.exec(entry.footer?.text)?.[1];
+          if (id && !cards.has(id)) cards.set(id, message.id);
         }
       }
-      this.recordCards = cards;
+      this.recordCards = { channelId: channel.id, cards };
     }
     const id = String(row.id);
-    if (this.recordCards.has(id)) return;
-    const nonce = createHash('sha256').update(`record:${channel.id}:${id}`).digest('hex').slice(0, 25);
+    const { cards } = this.recordCards;
+    const previous = cards.get(id);
+    if (previous) {
+      try {
+        await channel.messages.edit(previous, { embeds: [embed], allowedMentions: { parse: [] } });
+        return;
+      } catch (error) {
+        if (error.code !== 10008) throw error;
+        cards.delete(id);
+      }
+    }
+    const nonce = createHash('sha256').update(`record:${channel.id}:${id}:${row.revision}`).digest('hex').slice(0, 25);
     try {
-      await channel.send({ embeds: [embed], nonce, enforceNonce: true, allowedMentions: { parse: [] } });
-      this.recordCards.add(id);
+      const message = await channel.send({ ...payload, nonce, enforceNonce: true });
+      cards.set(id, message.id);
     } catch (error) {
       this.recordCards = null;
       throw error;

@@ -1,5 +1,20 @@
 {
-  "races": {"Horda":{"Orco":["Guerrero","Cazador","Pícaro","Chamán","Brujo"],"Trol":["Guerrero","Cazador","Pícaro","Sacerdote","Chamán","Mago"],"Tauren":["Guerrero","Cazador","Chamán","Druida"],"No-muerto":["Guerrero","Pícaro","Sacerdote","Mago","Brujo"]},"Alianza":{"Humano":["Guerrero","Paladín","Pícaro","Sacerdote","Mago","Brujo"],"Enano":["Guerrero","Paladín","Cazador","Pícaro","Sacerdote"],"Elfo de la noche":["Guerrero","Cazador","Pícaro","Sacerdote","Druida"],"Gnomo":["Guerrero","Pícaro","Mago","Brujo"]}},
+  "races": {
+    "Horda": {
+      "Orco": ["Guerrero", "Cazador", "Pícaro", "Chamán", "Mago", "Brujo"],
+      "Trol": ["Guerrero", "Cazador", "Pícaro", "Sacerdote", "Chamán", "Mago", "Brujo"],
+      "Tauren": ["Guerrero", "Cazador", "Chamán", "Druida"],
+      "No-muerto": ["Guerrero", "Paladín", "Pícaro", "Sacerdote", "Mago", "Brujo"],
+      "Cielonato": ["Guerrero", "Cazador", "Pícaro", "Chamán", "Druida"]
+    },
+    "Alianza": {
+      "Humano": ["Guerrero", "Paladín", "Cazador", "Pícaro", "Sacerdote", "Mago", "Brujo"],
+      "Enano": ["Guerrero", "Paladín", "Cazador", "Pícaro", "Sacerdote", "Chamán"],
+      "Elfo de la noche": ["Guerrero", "Cazador", "Pícaro", "Sacerdote", "Druida"],
+      "Gnomo": ["Guerrero", "Pícaro", "Sacerdote", "Mago", "Brujo"],
+      "Cielonato": ["Guerrero", "Cazador", "Pícaro", "Mago", "Druida"]
+    }
+  },
   "roles":{"Guerrero":["Tanque","DPS"],"Paladín":["Tanque","DPS","Sanador"],"Cazador":["DPS"],"Pícaro":["DPS"],"Sacerdote":["DPS","Sanador"],"Chamán":["DPS","Sanador"],"Mago":["DPS"],"Brujo":["DPS"],"Druida":["Tanque","DPS","Sanador"]},
   "professions":["Alquimia","Herrería","Encantamiento","Ingeniería","Herboristería","Peletería","Minería","Desuello","Sastrería"]
 }

@@ -10,17 +10,17 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 |---|---|
 | Asistente de instalación en Discord | La elección de idioma en un clic, la respuesta a botones repetidos y el nombre configurable de la hermandad pasaron pruebas automatizadas. Queda pendiente verificar el formulario de nombre en Discord. |
 | Aceptación de reglas y acceso condicionado al registro de un personaje | El usuario confirmó la escritura en los canales protegidos. El botón de inscripción se serializó y comprobó con dobles de dos servidores. Queda pendiente probar el botón en Discord. |
-| Registro privado, personaje principal, apodo, duplicados y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las fichas legibles, los permisos del rol Reclutadores y la conversión del historial se verificaron con dobles. Queda pendiente confirmar las fichas y los permisos en Discord. |
+| Registro privado, edición, apodo y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Se verificaron con dobles la edición por el propietario, la actualización de la ficha, el apodo y la recuperación. Queda pendiente probar la edición en Discord. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Varios servidores con una instancia | Probado con dos servidores simulados, la misma cuenta, registros simultáneos y recuperación tras reiniciar. Queda pendiente la comprobación en dos servidores reales. |
-| Catálogo de raza, clase, función y profesiones | Provisional, pendiente de comprobar en WoW Forever. |
+| Catálogo de raza, clase, función y profesiones | Las nuevas combinaciones de raza y clase de Forever se contrastaron con Blizzard. Las funciones y profesiones quedan pendientes de comprobar en el cliente del juego. |
 
-El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 44 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
+El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 46 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
 
 ## Prioridad vigente
 
 1. Verificar el aislamiento entre el servidor de pruebas y un segundo servidor con la misma instancia. Confirmar la publicación automática del reglamento y el acceso con una cuenta ordinaria. [Plan de instalación](docs/PLAN-INSTALACION.md) · [Pruebas de aceptación](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
-2. Tras validar la pasarela, retomar el seguimiento de reclutadores, la edición y eliminación de registros, la retención, los roles opcionales, la migración y la recuperación. Los planes posteriores quedan descritos en la [especificación](docs/PROJECT.md#decisiones-explícitas-y-pendientes).
+2. Tras validar la pasarela, retomar el seguimiento de reclutadores, la eliminación de registros, la retención, los roles opcionales, la migración y la recuperación. Los planes posteriores quedan descritos en la [especificación](docs/PROJECT.md#decisiones-explícitas-y-pendientes).
 
 ## Decisiones vigentes
 

@@ -1,11 +1,16 @@
 import { nickname, characterName, nameKey, validateSelection, accessState, UserError } from './domain.js';
 /** Use cases. Discord adapter, storage and roster are injected. */
 export class RegistrationService {
-  constructor(config,repo,discord,roster){Object.assign(this,{config,repo,discord,roster});this.locks=new Map();this.flushing=null;this.sentReports=new Set();}
+  constructor(config,repo,discord,roster){Object.assign(this,{config,repo,discord,roster});this.locks=new Map();this.flushing=null;this.sentReports=new Map();}
   async locked(user,work){const previous=this.locks.get(user)??Promise.resolve();const next=previous.catch(()=>{}).then(work);this.locks.set(user,next);try{return await next;}finally{if(this.locks.get(user)===next)this.locks.delete(user);}}
   async accept(member){return this.locked(member.id,async()=>{await this.repo.accept(this.config.guildId,member.id,member.displayName);await this.discord.grantRules(member);await this.reconcile(member.id);});}
-  registrationState(member) {
+  registrationState(member, characterId) {
     const guild = this.config.guildId;
+    if (characterId !== undefined) {
+      const character = this.repo.character(guild, member.id, characterId);
+      if (!character) throw new UserError('Personaje no encontrado.');
+      return { isMain: Boolean(character.is_main), base: this.repo.member(guild, member.id).base, revision: character.revision };
+    }
     const isMain = this.repo.list(guild, member.id).length === 0;
     return { isMain, base: isMain ? member.displayName : this.repo.member(guild, member.id).base };
   }
@@ -14,10 +19,13 @@ export class RegistrationService {
     validateSelection(this.config.catalog, this.config.faction, draft);
     const name = characterName(first, last);
     const key = nameKey(name);
-    if (this.repo.find(this.config.guildId, key)) throw new UserError('El personaje ya está registrado.');
-    const { base, isMain } = this.registrationState(member);
-    const { race, className, combatRole, professions } = draft;
-    return { race, className, combatRole, professions: [...(professions ?? [])], name, key, base, isMain, preview: nickname(base, name) };
+    const { race, className, combatRole, professions, characterId } = draft;
+    const { base, isMain, revision } = this.registrationState(member, characterId);
+    if (revision !== draft.revision) throw new UserError('El personaje cambió. Vuelve a abrirlo desde Ver mis personajes.');
+    const duplicate = this.repo.find(this.config.guildId, key);
+    if (duplicate && duplicate.id !== characterId) throw new UserError('El personaje ya está registrado.');
+    return { race, className, combatRole, professions: [...(professions ?? [])], name, key, base, isMain,
+      characterId, revision, preview: nickname(base, name) };
   }
 
   async register(member, draft) {
@@ -28,12 +36,17 @@ export class RegistrationService {
       }
       validateSelection(this.config.catalog, this.config.faction, draft);
       if (draft.key !== nameKey(draft.name)) throw new UserError('Nombre inválido.');
-      const { base, isMain } = this.registrationState(current);
+      const { base, isMain, revision } = this.registrationState(current, draft.characterId);
+      if (revision !== draft.revision) throw new UserError('El personaje cambió. Vuelve a abrirlo desde Ver mis personajes.');
       if (base !== draft.base || isMain !== draft.isMain) {
         throw new UserError('Los datos del registro cambiaron. Pulsa Corregir para actualizar la vista previa.');
       }
       nickname(base, draft.name);
-      await this.repo.add(this.config.guildId, member.id, base, draft);
+      if (draft.characterId === undefined) {
+        await this.repo.add(this.config.guildId, member.id, base, draft);
+      } else {
+        await this.repo.editCharacter(this.config.guildId, member.id, draft.characterId, draft, revision);
+      }
       return this.syncAfterSave(member.id);
     });
   }
@@ -76,12 +89,12 @@ export class RegistrationService {
     for (const row of this.repo.pendingReports(guild)) {
       const id = row.outbox_id;
       try {
-        if (!this.sentReports.has(id)) {
+        if (this.sentReports.get(id) !== row.revision) {
           const status = await this.roster.status(row.name);
           await this.discord.report(row, status);
-          this.sentReports.add(id);
+          this.sentReports.set(id, row.revision);
         }
-        await this.repo.reported(id);
+        await this.repo.reported(id, undefined, row.revision);
         this.sentReports.delete(id);
       } catch (error) {
         console.error('Reintento de aviso:', id, error.message);

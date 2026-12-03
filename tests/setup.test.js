@@ -65,6 +65,9 @@ function fixture(index = 0n) {
             },
           },
           messages: {
+            async edit(id, payload) {
+              return messages.find(message => message.id === id).edit(payload);
+            },
             async fetch(options) {
               if (typeof options === 'string') return messages.find(message => message.id === options);
               if (options.message) return messages.find(message => message.id === options.message);
@@ -175,19 +178,32 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
       });
       return answer;
     }
+    async function complete(firstName, lastName, originalName) {
+      const modal = await send('thgm:continue');
+      if (originalName) assert.deepEqual(modal.components.map(item => item.component.value), originalName);
+      const preview = await send(modal.custom_id, { isModalSubmit: () => true, isFromMessage: () => true,
+        fields: { getTextInputValue: input => input === 'first' ? firstName : lastName } });
+      const [confirm] = preview.components[0].toJSON().components;
+      return send(confirm.custom_id);
+    }
     return {
       accept: (changes = {}) => send('thgm:accept', { channelId: resources.rulesChannel, message: rules, ...changes }),
       list: () => send('thgm:list', { message: registration }),
-      async register(firstName, lastName) {
+      async register(firstName, lastName, race = 'Orco', className = 'Brujo') {
         await send('thgm:start', { message: registration });
-        await send('thgm:race', { values: ['Orco'] });
-        await send('thgm:class', { values: ['Brujo'] });
+        const wizard = await send('thgm:race', { values: [race] });
+        const [classes] = wizard.components[1].toJSON().components;
+        assert.ok(classes.options.some(option => option.value === className));
+        await send('thgm:class', { values: [className] });
         await send('thgm:role', { values: ['DPS'] });
-        const modal = await send('thgm:continue');
-        const preview = await send(modal.custom_id, { isModalSubmit: () => true, isFromMessage: () => true,
-          fields: { getTextInputValue: input => input === 'first' ? firstName : lastName } });
-        const [confirm] = preview.components[0].toJSON().components;
-        return send(confirm.custom_id);
+        return complete(firstName, lastName);
+      },
+      async edit(firstName, lastName, originalName) {
+        const list = await send('thgm:list', { message: registration });
+        const [menu] = list.components[0].toJSON().components;
+        assert.equal(menu.custom_id, 'thgm:edit');
+        await send(menu.custom_id, { values: [menu.options[0].value] });
+        return complete(firstName, lastName, originalName);
       },
     };
   }
@@ -205,7 +221,9 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
     assert.equal(link.label, label);
     assert.equal(link.url, `https://discord.com/channels/${server.guild.id}/${server.resources.registrationChannel}`);
   }
-  const [registerA, registerB] = await Promise.all([playerA.register('Zorro', 'Verde'), playerB.register('Zorro', 'Verde')]);
+  const [registerA, registerB] = await Promise.all([
+    playerA.register('Zorro', 'Verde', 'No-muerto', 'Paladín'), playerB.register('Zorro', 'Verde'),
+  ]);
   assert.match(registerA.content, /Personaje registrado/);
   assert.match(registerB.content, /Character registered/);
   assert.match((await playerB.register('Nube', 'Azul')).content, /Character registered/);
@@ -228,6 +246,18 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
   }
   const restartedA = await player(restarted, a);
   assert.doesNotMatch((await restartedA.list()).embeds[0].toJSON().description, /Nube Azul/);
+  const records = a.channels.get(a.resources.storageChannel);
+  const oldCard = (await records.messages.fetch({ limit: 1 })).values().next().value;
+  assert.match((await restartedA.edit('Zorro', 'Dorado', ['Zorro', 'Verde'])).content, /Personaje actualizado/);
+  assert.equal(a.member.nickname, 'Jugador (Zorro Dorado)');
+  await restarted.stop();
+
+  const restored = await start([a]);
+  const restoredPlayer = await player(restored, a);
+  assert.match((await restoredPlayer.list()).embeds[0].toJSON().description, /Zorro Dorado.*No-muerto, Paladín/);
+  await restored.stop();
+  const cards = [...(await records.messages.fetch({ limit: 100 })).values()];
+  assert.deepEqual(cards.map(message => [message.id, message.embeds[0].title]), [[oldCard.id, 'Zorro Dorado']]);
 });
 
 test('El asistente crea la pasarela, conserva la privacidad y reanuda sin duplicar', async () => {

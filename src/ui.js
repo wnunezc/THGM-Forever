@@ -104,21 +104,24 @@ export class RegistrationUI {
       draft.combatRole ? this.t('Pulsa Continuar para escribir el nombre.', 'Select Continue to enter the name.')
         : this.t('Completa las opciones en orden.', 'Complete the options in order.'),
     ].join('\n');
-    return { embeds: [embed(this.t('➕ Registrar personaje', '➕ Register character'), description)], components };
+    const title = draft.characterId === undefined ? this.t('➕ Registrar personaje', '➕ Register character')
+      : this.t('✏️ Editar personaje', '✏️ Edit character');
+    return { embeds: [embed(title, description)], components };
   }
 
   professions(values) {
     return values.map(value => this.label(value)).join(', ') || this.t('Ninguna', 'None');
   }
-  modal(id) {
+  modal(id, name = '') {
     const title = this.t('Nombre del personaje', 'Character name');
     const labels = [['first', title], ['last', this.t('Apellido (segundo nombre)', 'Surname (second name)')]];
+    const values = name.split(' ');
     return new ModalBuilder().setCustomId(`thgm:names:${id}`).setTitle(title)
-      .addLabelComponents(labels.map(([field, label]) =>
-        new LabelBuilder().setLabel(label).setTextInputComponent(
-          new TextInputBuilder().setCustomId(field).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(24),
-        ),
-      ));
+      .addLabelComponents(labels.map(([field, label], index) => {
+        const input = new TextInputBuilder().setCustomId(field).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(24);
+        if (values[index]) input.setValue(values[index]);
+        return new LabelBuilder().setLabel(label).setTextInputComponent(input);
+      }));
   }
 
   confirmation(d, id) {
@@ -133,7 +136,9 @@ export class RegistrationUI {
     const information = this.t('Al confirmar autorizas el cambio de apodo si corresponde. El registro no acredita titularidad ni pertenencia a la Guild.',
       'By confirming, you authorize a nickname change if applicable. Registration does not verify ownership or guild membership.');
     const description = fields.map(([name, value]) => `**${name}:** ${value}`).join('\n') + '\n\n' + information;
-    return { embeds: [embed(this.t('Confirma el registro', 'Confirm registration'), description)], components: [row(
+    const title = d.characterId === undefined ? this.t('Confirma el registro', 'Confirm registration')
+      : this.t('Confirma los cambios', 'Confirm changes');
+    return { embeds: [embed(title, description)], components: [row(
       button(`confirm:${id}`, this.t('Confirmar', 'Confirm'), ButtonStyle.Success),
       button('correct', this.t('Corregir', 'Correct'), ButtonStyle.Secondary),
       button('cancel', this.t('Cancelar', 'Cancel'), ButtonStyle.Danger))] };
@@ -144,11 +149,18 @@ export class RegistrationUI {
     page = Math.max(0, Math.min(page, pages - 1));
     const items = characters.slice(page * 10, page * 10 + 10);
     const components = [];
-    if (items.length) components.push(row(new StringSelectMenuBuilder().setCustomId('thgm:main')
-      .setPlaceholder(this.t('Seleccionar personaje principal', 'Select main character')).addOptions(items.map(character => ({
+    if (items.length) {
+      const options = items.map(character => ({
         label: character.name, value: String(character.id), description: character.is_main
           ? this.t('Principal', 'Main') : `${this.label(character.class_name)} · ${this.label(character.combat_role)}`,
-      })))));
+      }));
+      components.push(
+        row(new StringSelectMenuBuilder().setCustomId('thgm:edit')
+          .setPlaceholder(this.t('Editar personaje', 'Edit character')).addOptions(options)),
+        row(new StringSelectMenuBuilder().setCustomId('thgm:main')
+          .setPlaceholder(this.t('Seleccionar personaje principal', 'Select main character')).addOptions(options)),
+      );
+    }
     components.push(row(
       button(`page:${page - 1}`, this.t('Anterior', 'Previous'), ButtonStyle.Secondary, page === 0),
       button(`page:${page + 1}`, this.t('Siguiente', 'Next'), ButtonStyle.Secondary, page + 1 >= pages),
@@ -180,7 +192,7 @@ export class RegistrationUI {
     this.validateSource(interaction, action);
     const key = this.key(interaction);
     const user = interaction.user.id;
-    if (action === 'accept' || action === 'start') {
+    if (action === 'accept' || action === 'start' || action === 'edit') {
       await interaction.deferReply({ flags: ephemeral });
       const member = await this.discord.member(user);
       if (!member) throw new UserError('No se encontró tu cuenta en este servidor.');
@@ -197,6 +209,14 @@ export class RegistrationUI {
       if (!member.roles.cache.has(this.config.rulesRole)) throw new UserError('Primero debes aceptar las reglas.');
       if (this.drafts.get(key)?.busy) throw new UserError('El registro se está procesando. Espera un momento.');
       const draft = { race: null, className: null, combatRole: null, professions: [], expires: Date.now() + 15 * 60000 };
+      if (action === 'edit') {
+        const characterId = Number(interaction.values?.[0]);
+        if (!Number.isSafeInteger(characterId) || characterId <= 0) throw new UserError('Personaje no encontrado.');
+        const character = this.repo.character(this.config.guildId, user, characterId);
+        if (!character) throw new UserError('Personaje no encontrado.');
+        Object.assign(draft, { characterId, revision: character.revision, name: character.name, race: character.race,
+          className: character.class_name, combatRole: character.combat_role, professions: JSON.parse(character.professions) });
+      }
       this.drafts.set(key, draft);
       const message = await interaction.editReply(this.wizard(draft));
       draft.messageId = message.id;
@@ -225,12 +245,14 @@ export class RegistrationUI {
     }
     if (['race', 'class', 'role', 'prof'].includes(action)) {
       this.updateSelection(draft, action, interaction.values);
+      delete draft.confirmation;
       return interaction.update(this.wizard(draft));
     }
     if (action === 'continue' || action === 'correct') {
       if (!draft.combatRole) throw new UserError('Completa el formulario.');
       draft.modalId = interaction.id;
-      return interaction.showModal(this.modal(draft.modalId));
+      delete draft.confirmation;
+      return interaction.showModal(this.modal(draft.modalId, draft.name));
     }
     if (action === 'names') {
       if (!id || id !== draft.modalId || !interaction.isModalSubmit() || !interaction.isFromMessage()) {
@@ -246,6 +268,7 @@ export class RegistrationUI {
         const last = interaction.fields.getTextInputValue('last');
         const preview = await this.service.preview(member, draft, first, last);
         await interaction.editReply(this.confirmation(preview, id));
+        draft.name = preview.name;
         draft.confirmation = { id, preview };
       } finally {
         draft.busy = false;
@@ -261,6 +284,14 @@ export class RegistrationUI {
         const ok = await this.service.register(interaction.user, confirmation.preview);
         this.drafts.delete(key);
         void this.service.flush().catch(error => console.error('Cola:', error.message));
+        if (draft.characterId !== undefined) {
+          return await interaction.editReply({
+            ...this.list(interaction),
+            content: ok ? this.t('✅ Personaje actualizado.', '✅ Character updated.')
+              : this.t('✅ Cambios guardados. La sincronización del apodo está pendiente.',
+                '✅ Changes saved. Nickname synchronization is pending.'),
+          });
+        }
         return await interaction.editReply({
           content: ok ? this.t('✅ Personaje registrado. Acceso básico habilitado.', '✅ Character registered. Basic access granted.')
             : this.t('✅ Personaje guardado. La sincronización de roles o apodo está pendiente. Contacta a un administrador si persiste.',
