@@ -206,3 +206,9 @@ Edición de personajes y combinaciones de Forever del 3 de diciembre de 2026
 - La prueba de integración registró un paladín no-muerto, editó su nombre con un formulario precargado, comprobó el apodo y recuperó los cambios en el mismo mensaje de ficha tras reiniciar.
 - La recuperación de eventos comprobó la pertenencia de la ficha, los duplicados, las vistas de edición desactualizadas y los avisos de revisiones anteriores. Se validaron las seis combinaciones nuevas y las clases de Cielonato por facción.
 - Queda pendiente probar el formulario de edición en Discord.
+
+Reintentos de apodo por jerarquía del 3 de diciembre de 2026
+
+- npm.cmd run check pasó. npm.cmd test ejecutó 48 pruebas y todas pasaron.
+- Se reprodujo el bloqueo local de Discord.js para una cuenta fuera de la jerarquía del bot. El registro y los roles se conservaron y dos ejecuciones de la cola evitaron reintentar el apodo. Un fallo temporal siguió pendiente y se recuperó al restablecer la operación.
+- Queda pendiente confirmar la desaparición de los avisos repetidos en los registros de Northflank.

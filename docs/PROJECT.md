@@ -92,7 +92,7 @@ El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recu
 | A09 | Retirar Aceptar Reglas | Revocar acceso técnico |
 | A10 | Reiniciar | Personajes/paneles conservados; avisos marcados no repetidos |
 | A11 | Bloquear aviso en una instalación anterior, restaurar permiso | Aviso pendiente se reintenta |
-| A12 | Registrar desde propietario | Error de apodo por jerarquía, registro conservado |
+| A12 | Registrar desde propietario | Ficha y roles guardados, aviso privado sobre el apodo y tarea retirada de la cola |
 | A13 | Denegar escritura al journal | No confirmar un registro nuevo. Revisa el historial antes de restaurar permisos y reinicia si el bot indica una escritura incierta |
 | A14 | Cambiar nombre durante formulario | Exige actualizar vista previa |
 | A15 | Verificar permisos con un miembro sin roles y con Reclutadores | El miembro no ve los canales internos ni las fichas. Reclutadores ve las fichas y los canales internos permanecen ocultos. |

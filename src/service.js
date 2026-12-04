@@ -1,4 +1,4 @@
-import { nickname, characterName, nameKey, validateSelection, accessState, UserError } from './domain.js';
+import { nickname, characterName, nameKey, validateSelection, accessState, SyncStatus, UserError } from './domain.js';
 /** Use cases. Discord adapter, storage and roster are injected. */
 export class RegistrationService {
   constructor(config,repo,discord,roster){Object.assign(this,{config,repo,discord,roster});this.locks=new Map();this.flushing=null;this.sentReports=new Map();}
@@ -64,14 +64,29 @@ export class RegistrationService {
 
   async syncAfterSave(user) {
     try {
-      await this.reconcile(user);
-      return true;
+      return await this.reconcile(user);
     } catch (error) {
       console.error('Sincronización pendiente:', error.message);
-      return false;
+      return SyncStatus.Pending;
     }
   }
-  async reconcile(user){const c=this.config;const m=await this.discord.member(user);if(!m){this.repo.synced(c.guildId,user);return;}const stored=this.repo.member(c.guildId,user);const main=this.repo.list(c.guildId,user).find(v=>v.is_main);const accepted=m.roles.cache.has(c.rulesRole);const registered=Boolean(main);const allowed=accessState(accepted,registered);await this.discord.setAccess(m,allowed,registered);if(main&&accepted&&stored)await this.discord.setNickname(m,nickname(stored.base,main.name));this.repo.synced(c.guildId,user);}
+  async reconcile(user) {
+    const { guildId, rulesRole } = this.config;
+    const member = await this.discord.member(user);
+    let status = SyncStatus.Complete;
+    if (member) {
+      const stored = this.repo.member(guildId, user);
+      const main = this.repo.list(guildId, user).find(character => character.is_main);
+      const accepted = member.roles.cache.has(rulesRole);
+      await this.discord.setAccess(member, accessState(accepted, Boolean(main)), Boolean(main));
+      if (main && accepted && stored) {
+        const updated = await this.discord.setNickname(member, nickname(stored.base, main.name));
+        if (updated === false) status = SyncStatus.NicknameBlocked;
+      }
+    }
+    this.repo.synced(guildId, user);
+    return status;
+  }
   flush() {
     this.flushing ??= this.flushPending().finally(() => { this.flushing = null; });
     return this.flushing;
@@ -82,7 +97,7 @@ export class RegistrationService {
       try {
         await this.locked(user, () => this.reconcile(user));
       } catch (error) {
-        console.error('Reintento de roles:', user, error.message);
+        console.error('Reintento de sincronización:', user, error.message);
       }
     }
     if (this.config.recruitmentChannel === null && !this.config.commandsChannel) return;

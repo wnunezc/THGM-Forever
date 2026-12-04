@@ -15,7 +15,7 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Varios servidores con una instancia | Probado con dos servidores simulados, la misma cuenta, registros simultáneos y recuperación tras reiniciar. Queda pendiente la comprobación en dos servidores reales. |
 | Catálogo de raza, clase, función y profesiones | Las nuevas combinaciones de raza y clase de Forever se contrastaron con Blizzard. Las funciones y profesiones quedan pendientes de comprobar en el cliente del juego. |
 
-El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 46 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
+El proyecto usa `discord.js 14.28.1` y `undici 6.29.1` mediante [package-lock.json](package-lock.json). Pasaron 48 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
 
 ## Prioridad vigente
 

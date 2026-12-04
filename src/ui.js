@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, channelLink, escapeMarkdown } from 'discord.js';
-import { guildNameLimit, UserError } from './domain.js';
+import { guildNameLimit, SyncStatus, UserError } from './domain.js';
 import { catalogLabel } from './i18n.js';
 import { guildRules } from './rules.js';
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
@@ -14,6 +14,17 @@ export class RegistrationUI {
   constructor(config,repo,service,discord){Object.assign(this,{config,repo,service,discord});this.drafts=new Map();this.publication=Promise.resolve();}
   t(es, en) { return this.config.language === 'en' ? en : es; }
   label(value) { return catalogLabel(this.config.language, value); }
+
+  syncNotice(status) {
+    if (status === SyncStatus.NicknameBlocked) {
+      return this.t(' Discord impide cambiar el apodo de esta cuenta por la jerarquía del servidor.',
+        ' Discord prevents changing this account’s nickname because of the server hierarchy.');
+    }
+    if (status === SyncStatus.Pending) {
+      return this.t(' La sincronización de roles o apodo está pendiente.', ' Role or nickname synchronization is pending.');
+    }
+    return '';
+  }
 
   panel(kind) {
     const titleName = [...this.config.guildName].slice(0, guildNameLimit).join('');
@@ -232,10 +243,12 @@ export class RegistrationUI {
       const character = Number(interaction.values[0]);
       if (!Number.isSafeInteger(character) || character <= 0) throw new UserError('Personaje no encontrado.');
       await interaction.deferUpdate();
-      const ok = await this.service.main(user, character);
+      const status = await this.service.main(user, character);
       await interaction.editReply(this.list(interaction));
-      return interaction.followUp({ content: ok ? this.t('✅ Personaje principal actualizado.', '✅ Main character updated.')
-        : this.t('Personaje principal guardado. Sincronización pendiente.', 'Main character saved. Synchronization is pending.'), flags: ephemeral });
+      return interaction.followUp({
+        content: this.t('✅ Personaje principal actualizado.', '✅ Main character updated.') + this.syncNotice(status),
+        flags: ephemeral,
+      });
     }
 
     const draft = this.getDraft(interaction);
@@ -281,21 +294,18 @@ export class RegistrationUI {
       draft.busy = true;
       try {
         await interaction.deferUpdate();
-        const ok = await this.service.register(interaction.user, confirmation.preview);
+        const status = await this.service.register(interaction.user, confirmation.preview);
         this.drafts.delete(key);
         void this.service.flush().catch(error => console.error('Cola:', error.message));
         if (draft.characterId !== undefined) {
           return await interaction.editReply({
             ...this.list(interaction),
-            content: ok ? this.t('✅ Personaje actualizado.', '✅ Character updated.')
-              : this.t('✅ Cambios guardados. La sincronización del apodo está pendiente.',
-                '✅ Changes saved. Nickname synchronization is pending.'),
+            content: this.t('✅ Personaje actualizado.', '✅ Character updated.') + this.syncNotice(status),
           });
         }
         return await interaction.editReply({
-          content: ok ? this.t('✅ Personaje registrado. Acceso básico habilitado.', '✅ Character registered. Basic access granted.')
-            : this.t('✅ Personaje guardado. La sincronización de roles o apodo está pendiente. Contacta a un administrador si persiste.',
-              '✅ Character saved. Role or nickname synchronization is pending. Contact an administrator if it persists.'),
+          content: this.t('✅ Personaje registrado.', '✅ Character registered.')
+            + (status === SyncStatus.Pending ? '' : this.t(' Acceso habilitado.', ' Access granted.')) + this.syncNotice(status),
           embeds: [], components: [],
         });
       } finally {

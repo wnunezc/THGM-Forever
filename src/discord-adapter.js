@@ -112,7 +112,12 @@ export class DiscordAdapter {
     if(!registered&&m.roles.cache.has(c.registeredRole))await m.roles.remove(c.registeredRole,'THGM: sin personaje registrado');
     if(allowed)await this.grantRole(m,c.accessRole,'THGM: reglas y personaje');
   }
-  async setNickname(m,value){if(m.nickname===value)return;if(!m.manageable)throw new Error('No se puede cambiar el apodo (propietario o jerarquía superior).');await m.setNickname(value,'THGM: personaje principal');}
+  async setNickname(member, value) {
+    if (member.nickname === value) return true;
+    if (!member.manageable) return false;
+    await member.setNickname(value, 'THGM: personaje principal');
+    return true;
+  }
   characterCard(row, status) {
     const english = this.config.language === 'en';
     const label = value => catalogLabel(this.config.language, value);

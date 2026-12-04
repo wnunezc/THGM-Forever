@@ -6,7 +6,7 @@ import { Installer, installerPermissions } from './installer.js';
 import { RegistrationService } from './service.js';
 import { RegistrationUI } from './ui.js';
 import { SetupUI } from './setup-ui.js';
-import { UserError } from './domain.js';
+import { SyncStatus, UserError } from './domain.js';
 import { userMessage } from './i18n.js';
 
 const setupCommands = [
@@ -199,8 +199,10 @@ export class GuildRuntime {
     }
     const user = interaction.options.getUser('usuario') ?? interaction.options.getUser('user', true);
     repo.queue(config.guildId, user.id);
-    await service.locked(user.id, () => service.reconcile(user.id));
-    return interaction.editReply(ui.t('✅ Roles y apodo reconciliados.', '✅ Roles and nickname reconciled.'));
+    const status = await service.locked(user.id, () => service.reconcile(user.id));
+    const message = status === SyncStatus.NicknameBlocked ? ui.t('✅ Roles reconciliados.', '✅ Roles reconciled.')
+      : ui.t('✅ Roles y apodo reconciliados.', '✅ Roles and nickname reconciled.');
+    return interaction.editReply(message + ui.syncNotice(status));
   }
 
   memberUpdated(old, member) {

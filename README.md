@@ -83,5 +83,6 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 - En instalaciones que ya usaron `/thgm-start`, el bot crea los canales internos al arrancar. Copia la configuración y los eventos técnicos a sus destinos antes de reemplazar los mensajes técnicos de `#thgm-commands` con avisos de archivado. Las fichas se consultan con el rol **Reclutadores**.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.
 - Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo de raza y clase incorpora las combinaciones publicadas por Blizzard para WoW Forever, incluido Cielonato. [Anuncio oficial de Blizzard](https://news.blizzard.com/es-mx/article/24315820/world-of-warcraft-forever-ya-disponible)
+- Discord limita el cambio de apodo por jerarquía. El bot conserva la ficha y concluye la tarea una vez aplicados los roles. Si cambia la jerarquía, `/thgm-sync` vuelve a comprobar el apodo. [Jerarquía de permisos de Discord](https://docs.discord.com/developers/topics/permissions#permission-hierarchy)
 
 [Estado del proyecto](MAESTRO-DESARROLLO.md) · [Arquitectura y pruebas de aceptación](docs/PROJECT.md) · [Resultados de pruebas](docs/TEST-RESULTS.txt)

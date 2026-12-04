@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {nickname,characterName,nameKey,validateSelection,accessState} from '../src/domain.js';
+import {nickname,characterName,nameKey,validateSelection,accessState,SyncStatus} from '../src/domain.js';
+import {DiscordAdapter} from '../src/discord-adapter.js';
 import {Repository} from '../src/repository.js';
 import {RegistrationService} from '../src/service.js';
 import {loadConfig} from '../src/config.js';
@@ -30,7 +31,46 @@ test('El catálogo incluye las combinaciones nuevas de Forever y distingue la fa
   assert.throws(() => validateSelection(catalog, 'Alianza', { ...draft, race: 'Cielonato', className: 'Chamán' }), /no válida/);
 });
 test('Registro exige reglas; reglas solas no habilitan acceso',async t=>{const f=fixture(t);const m=f.user('u');const d=await f.service.preview(m,draft,'Guld','Anm');await assert.rejects(f.service.register(m,d));await f.service.accept(m);assert.ok(m.roles.cache.has('rules'));assert.ok(!m.roles.cache.has('access'));});
-test('Confirmar registro, roles, apodo, reporte y no duplicación de envío normal',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);const d=await f.service.preview(m,draft,'Guld','Anm');assert.equal(await f.service.register(m,d),true);assert.equal(m.nickname,'Walter (Guld Anm)');assert.ok(m.roles.cache.has('registered')&&m.roles.cache.has('access'));await f.service.flush();await f.service.flush();assert.equal(f.reports.length,1);assert.equal(f.reports[0][0].name,'Guld Anm');});
+test('Confirmar registro, roles, apodo, reporte y no duplicación de envío normal',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);const d=await f.service.preview(m,draft,'Guld','Anm');assert.equal(await f.service.register(m,d),SyncStatus.Complete);assert.equal(m.nickname,'Walter (Guld Anm)');assert.ok(m.roles.cache.has('registered')&&m.roles.cache.has('access'));await f.service.flush();await f.service.flush();assert.equal(f.reports.length,1);assert.equal(f.reports[0][0].name,'Guld Anm');});
+test('El bloqueo de apodo por jerarquía conserva el acceso y sale de la cola', async t => {
+  const f = fixture(t);
+  const member = f.user('owner');
+  const adapter = new DiscordAdapter({}, config);
+  member.manageable = false;
+  member.setNickname = async () => assert.fail('No debe llamar a Discord para un apodo bloqueado');
+  let checks = 0;
+  f.service.discord.setNickname = (target, value) => {
+    checks++;
+    return adapter.setNickname(target, value);
+  };
+  await f.service.accept(member);
+  const preview = await f.service.preview(member, draft, 'Guld', 'Anm');
+  assert.equal(await f.service.register(member, preview), SyncStatus.NicknameBlocked);
+  assert.ok(member.roles.cache.has('registered') && member.roles.cache.has('access'));
+  assert.equal(member.nickname, null);
+  assert.equal(f.repo.pendingSync('guild').length, 0);
+  await f.service.flush();
+  await f.service.flush();
+  assert.equal(checks, 1);
+  assert.equal(f.reports.length, 1);
+});
+
+test('Un fallo temporal al actualizar el apodo conserva el reintento', async t => {
+  const f = fixture(t);
+  const member = f.user('player');
+  const adapter = new DiscordAdapter({}, config);
+  member.manageable = true;
+  member.setNickname = async () => { throw new Error('Servicio temporalmente indisponible'); };
+  f.service.discord.setNickname = (target, value) => adapter.setNickname(target, value);
+  await f.service.accept(member);
+  const preview = await f.service.preview(member, draft, 'Guld', 'Anm');
+  assert.equal(await f.service.register(member, preview), SyncStatus.Pending);
+  assert.equal(f.repo.pendingSync('guild').length, 1);
+  member.setNickname = async value => { member.nickname = value; };
+  await f.service.flush();
+  assert.equal(member.nickname, 'Walter (Guld Anm)');
+  assert.equal(f.repo.pendingSync('guild').length, 0);
+});
 test('Retirar reglas revoca acceso; reaceptar recupera acceso',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));m.roles.cache.delete('rules');await f.service.reconcile(m.id);assert.ok(!m.roles.cache.has('access'));await f.service.accept(m);assert.ok(m.roles.cache.has('access'));});
 test('Duplicados insensibles a mayúsculas y dueño independiente',async t=>{const f=fixture(t);const a=f.user('a'),b=f.user('b');await f.service.accept(a);await f.service.accept(b);const d=await f.service.preview(a,draft,'Guld','Anm');const d2=await f.service.preview(b,draft,'guld','anm');await f.service.register(a,d);await assert.rejects(f.service.register(b,d2),/registrado/);assert.equal(f.repo.list('guild','b').length,0);});
 test('Alt no altera apodo hasta elegirlo principal; no se acumulan sufijos',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));await f.service.register(m,await f.service.preview(m,draft,'Thrall','Doom'));assert.equal(m.nickname,'Walter (Guld Anm)');const alt=f.repo.list('guild','u')[1];await f.service.main(m.id,alt.id);assert.equal(m.nickname,'Walter (Thrall Doom)');assert.equal(f.repo.list('guild','u').filter(x=>x.is_main).length,1);await assert.rejects(f.service.main('otro',alt.id));});
