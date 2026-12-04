@@ -32,6 +32,40 @@ function readPermissions(signature) {
   return [...entries.values()];
 }
 
+function permissionDifference(first, second) {
+  return (first.allow ^ second.allow) | (first.deny ^ second.deny);
+}
+
+function mergeRestoration(snapshot, signature) {
+  const byId = value => new Map(readPermissions(value).map(entry => [entry.id, entry]));
+  const before = byId(snapshot.before);
+  const applied = byId(snapshot.after);
+  const current = byId(signature);
+  const inherited = { allow: 0n, deny: 0n };
+  let conflict = false;
+  for (const id of new Set([...before.keys(), ...applied.keys()])) {
+    const old = before.get(id) ?? inherited;
+    const installed = applied.get(id) ?? inherited;
+    const now = current.get(id) ?? inherited;
+    const changed = permissionDifference(old, installed);
+    if (!changed) continue;
+    const type = (before.get(id) ?? applied.get(id)).type;
+    if (now !== inherited && now.type !== type) {
+      conflict = true;
+      continue;
+    }
+    const diverged = permissionDifference(now, installed);
+    const restore = changed & ~diverged;
+    if ((changed & diverged & permissionDifference(now, old)) !== 0n) conflict = true;
+    if (restore) current.set(id, {
+      id, type,
+      allow: (now.allow & ~restore) | (old.allow & restore),
+      deny: (now.deny & ~restore) | (old.deny & restore),
+    });
+  }
+  return { target: permissionSignature(current.values()), conflict };
+}
+
 function protectionHistory(states, installerId) {
   let pending;
   const completed = new Map();
@@ -136,24 +170,31 @@ export class GuildUninstall {
         }
         const current = permissionSignature(channel.permissionOverwrites.cache.values());
         if (pending.has(id) || !snapshot || typeof snapshot.before !== 'string' || typeof snapshot.after !== 'string') {
-          lines.push(this.line(id, 'revisión manual, historial incompleto o cambios superpuestos.',
+          lines.push(this.line(channel, 'revisión manual, historial incompleto o cambios superpuestos.',
             'manual review, incomplete history or overlapping changes.'));
-        } else if (current === snapshot.before) {
-          alreadyRestored.push({ id, before: snapshot.before });
-          lines.push(this.line(id, 'ya tiene los permisos anteriores.', 'already has the previous permissions.'));
-        } else if (current === snapshot.after) {
-          actions.push({ id, before: snapshot.before, after: snapshot.after });
-          lines.push(this.line(id, 'restaurar permisos anteriores.', 'restore previous permissions.'));
+          continue;
+        }
+        const { target, conflict } = mergeRestoration(snapshot, current);
+        const action = { id, name: channel.name, current, target, conflict };
+        if (current !== target) {
+          actions.push(action);
+          lines.push(conflict
+            ? this.line(channel, 'restaurar los permisos verificables. Algunos requieren revisión manual.',
+              'restore verifiable permissions. Some require manual review.')
+            : this.line(channel, 'restaurar los cambios de THGM.', 'restore the changes made by THGM.'));
+        } else if (conflict) {
+          lines.push(this.line(channel, 'revisión manual, un permiso difiere del anterior y del que aplicó THGM.',
+            'manual review, a permission differs from both its previous state and the one applied by THGM.'));
         } else {
-          lines.push(this.line(id, 'revisión manual, los permisos actuales difieren de los aplicados por el bot.',
-            'manual review, current permissions differ from the ones applied by the bot.'));
+          alreadyRestored.push(action);
+          lines.push(this.line(channel, 'los cambios de THGM ya están revertidos.', 'the changes made by THGM are already reverted.'));
         }
       } catch (error) {
         this.report('Vista previa de reversión', error);
-        lines.push(this.line(id, 'revisión manual, no se pudo verificar el canal.', 'manual review, the channel could not be verified.'));
+        lines.push(this.line({ id }, 'revisión manual, no se pudo verificar el canal.', 'manual review, the channel could not be verified.'));
       }
     }
-    return { actions, alreadyRestored, lines, configId: configChannel.id, stateSignature: JSON.stringify(state) };
+    return { actions, alreadyRestored, lines, suspended: state.suspended, configId: configChannel.id, stateSignature: JSON.stringify(state) };
   }
 
   async restore(member, plan) {
@@ -171,20 +212,24 @@ export class GuildUninstall {
     const bot = await this.guild.members.fetchMe({ force: true });
     const results = [];
     const restored = new Set();
-    for (const { id, before, after } of [...plan.actions, ...plan.alreadyRestored]) {
+    for (const action of [...plan.actions, ...plan.alreadyRestored]) {
+      const { id, current: expected, target, conflict } = action;
       try {
         const channel = await this.channel(id, member, bot);
         const current = permissionSignature(channel.permissionOverwrites.cache.values());
-        if (current === after) await channel.permissionOverwrites.set(readPermissions(before), reason);
-        if (current === after || current === before) {
-          restored.add(id);
-          results.push(this.line(id, 'permisos restaurados.', 'permissions restored.'));
+        if (current === expected && current !== target) await channel.permissionOverwrites.set(readPermissions(target), reason);
+        if (current === expected || current === target) {
+          if (!conflict) restored.add(id);
+          results.push(conflict
+            ? this.line(channel, 'permisos verificables restaurados. Quedan permisos para revisión manual.',
+              'verifiable permissions restored. Some permissions still require manual review.')
+            : this.line(channel, 'cambios de THGM revertidos.', 'changes made by THGM reverted.'));
         } else {
-          results.push(this.line(id, 'revisión manual, los permisos cambiaron después de la vista previa.', 'manual review, permissions changed after the preview.'));
+          results.push(this.line(channel, 'revisión manual, los permisos cambiaron después de la vista previa.', 'manual review, permissions changed after the preview.'));
         }
       } catch (error) {
         this.report('Restaurar permisos', error);
-        results.push(this.line(id, 'Discord no confirmó la restauración. Ejecuta el comando de nuevo para comprobarlo.',
+        results.push(this.line(action, 'Discord no confirmó la restauración. Ejecuta el comando de nuevo para comprobarlo.',
           'Discord did not confirm the restoration. Run the command again to check.'));
       }
     }
@@ -194,13 +239,14 @@ export class GuildUninstall {
     return results;
   }
 
-  line(id, es, en) { return `• <#${id}> · ${this.t(es, en)}`; }
+  line({ id, name }, es, en) { return { id, name, text: this.t(es, en) }; }
 
   details(content, lines) {
-    const text = lines.join('\n');
+    const text = lines.map(line => `• <#${line.id}> · ${line.text}`).join('\n');
     if (content.length + text.length < 1950) return { content: text ? `${content}\n\n${text}` : content, allowedMentions: noMentions };
+    const fileText = lines.map(line => `• ${line.name ? `#${line.name} (${line.id})` : line.id} · ${line.text}`).join('\n');
     return { content: `${content}\n\n${this.t('Consulta el detalle adjunto.', 'See the attached details.')}`, allowedMentions: noMentions,
-      files: [new AttachmentBuilder(Buffer.from(text), { name: 'thgm-reversion.txt' })] };
+      files: [new AttachmentBuilder(Buffer.from(fileText), { name: 'thgm-reversion.txt' })] };
   }
 
   async handle(interaction) {
@@ -212,6 +258,11 @@ export class GuildUninstall {
       if (operation === 'revertir' && !restore) {
         return interaction.editReply(this.t('Esta instalación no tiene un historial verificable para revertir. Puedes usar `/thgm-desinstalar retirar`.',
           'This setup has no verifiable history to restore. You can use `/thgm-desinstalar retirar`.'));
+      }
+      if (restore && !restore.actions.length && !(restore.suspended && restore.alreadyRestored.length)) {
+        this.plan = null;
+        return interaction.editReply(this.details(this.t('No hay cambios verificables para restaurar. Revisa el detalle.',
+          'There are no verifiable changes to restore. Review the details.'), restore.lines));
       }
       const id = randomUUID();
       this.plan = { id, operation, restore, userId: member.id, channelId: interaction.channelId, expires: Date.now() + 10 * 60 * 1000 };

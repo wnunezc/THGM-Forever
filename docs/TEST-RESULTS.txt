@@ -257,3 +257,9 @@ Reversión y retirada del bot del 4 de diciembre de 2026
 - npm.cmd run check y las 55 pruebas de npm.cmd test pasaron sin omisiones.
 - Las pruebas recuperaron permisos desde estados fragmentados del formato anterior archivados al migrar. Verificaron el bloqueo al instalador no autorizado, la conservación de cambios posteriores y la retirada aislada tras confirmar con el mismo usuario.
 - La prueba de recuperación simuló una respuesta perdida tras restaurar permisos. El reinicio conservó la suspensión y el siguiente plan reconoció el canal ya restaurado. Se verificó una secuencia continua de protección y dashboard. Queda pendiente comprobar la vista previa en una instalación anterior y aplicar la reversión y la retirada en Discord de pruebas.
+
+Reversión por permiso
+
+- La vista previa en Discord clasificó 17 canales para revisión manual y 2 como ya restaurados. La comparación exigía que coincidiera el canal completo.
+- Pasaron la validación de sintaxis y las 56 pruebas. Los dobles verificaron que una modificación posterior en otro permiso o rol se conserva, que un tercer valor queda pendiente y que un cambio posterior a la vista previa bloquea la edición del canal. También verificaron los nombres en el informe adjunto y la ausencia de confirmación cuando no hay cambios verificables.
+- Queda pendiente revisar la nueva vista previa en la instalación real.

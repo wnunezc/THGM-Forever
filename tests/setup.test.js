@@ -152,7 +152,7 @@ test('Recupera los permisos de una instalación anterior archivada y conserva ca
   const original = [{ id: former.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel, Permissions.SendMessages] }];
   const protectedChannels = [];
   const targets = {};
-  for (const name of ['restaurar', 'cambiado', 'sin-historial']) {
+  for (const name of ['restaurar', 'cambiado', 'sin-historial', 'parcial']) {
     const channel = await f.guild.channels.create({ name, permissionOverwrites: original });
     protectedChannels.push(channel);
     if (name !== 'sin-historial') targets[channel.id] = permissionSignature(channel.permissionOverwrites.cache.values());
@@ -164,7 +164,11 @@ test('Recupera los permisos de una instalación anterior archivada y conserva ca
       { id: former.id, type: OverwriteType.Role, allow: [Permissions.SendMessages] },
     ]);
   }
-  const [restore, changed, missing] = protectedChannels;
+  const [restore, changed, missing, partial] = protectedChannels;
+  restore.permissionOverwrites.cache.get(former.id).allow.add(Permissions.AddReactions);
+  const independent = await f.guild.roles.create({ name: 'Rol agregado después', permissions: [] });
+  await restore.permissionOverwrites.edit(independent.id, { SendMessages: true }, { type: OverwriteType.Role });
+  partial.permissionOverwrites.cache.get(former.id).deny.add(Permissions.ViewChannel);
   const state = { installerId: member.id, installerRole: installerRole.id, installLanguage: 'es', language: 'es',
     guildName: 'Hermandad existente', roles: { accessRole: access.id }, channels: {},
     choices: Array.from({ length: 110 }, (_, index) => String(100000000000005000n + BigInt(index))) };
@@ -179,23 +183,52 @@ test('Recupera los permisos de una instalación anterior archivada y conserva ca
   await assert.rejects(service.preview(admin), /propietario o al instalador/);
   f.guild.ownerId = admin.id;
   admin.permissions.add(Permissions.Administrator);
-  assert.deepEqual((await service.preview(admin)).actions.map(item => item.id), [restore.id, changed.id]);
+  assert.deepEqual((await service.preview(admin)).actions.map(item => item.id), [restore.id, changed.id, partial.id]);
   const plan = await service.preview(member);
-  assert.deepEqual(plan.actions.map(item => item.id), [restore.id, changed.id]);
-  assert.match(plan.lines.find(line => line.includes(missing.id)), /historial incompleto/);
+  assert.deepEqual(plan.actions.map(item => item.id), [restore.id, changed.id, partial.id]);
+  assert.match(plan.lines.find(line => line.id === missing.id).text, /historial incompleto/);
+  assert.match(plan.lines.find(line => line.id === partial.id).text, /requieren revisión manual/);
+  const longReport = service.details('Informe', Array(60).fill(plan.lines[0]));
+  assert.ok(longReport.files[0].attachment.toString().includes(`#restaurar (${restore.id})`));
   assert.equal(suspend.mock.callCount(), 0);
 
   const preserved = changed.permissionOverwrites.cache.get(former.id);
   preserved.allow.add(Permissions.AddReactions);
   const result = await service.restore(member, plan);
-  assert.match(result.find(line => line.includes(changed.id)), /cambiaron después/);
-  assert.equal(permissionSignature(restore.permissionOverwrites.cache.values()), targets[restore.id]);
+  assert.match(result.find(line => line.id === changed.id).text, /cambiaron después/);
+  assert.ok(restore.permissionOverwrites.cache.get(former.id).allow.has([Permissions.ViewChannel, Permissions.SendMessages, Permissions.AddReactions]));
+  assert.ok(restore.permissionOverwrites.cache.get(independent.id).allow.has(Permissions.SendMessages));
+  assert.equal(restore.permissionOverwrites.cache.has(f.guild.id), false);
   assert.ok(changed.permissionOverwrites.cache.get(former.id).allow.has(Permissions.AddReactions));
   assert.ok(missing.permissionOverwrites.cache.get(f.guild.id).deny.has(Permissions.ViewChannel));
+  assert.ok(partial.permissionOverwrites.cache.get(former.id).deny.has(Permissions.ViewChannel));
+  assert.equal(partial.permissionOverwrites.cache.has(f.guild.id), false);
+  assert.match(result.find(line => line.id === partial.id).text, /Quedan permisos para revisión manual/);
   assert.equal(suspend.mock.callCount(), 1);
   assert.equal(f.roles.get(access.id).name, 'Tartaro');
   assert.deepEqual(await new Installer(f.guild, f.botId).load(), { suspended: true, language: 'es' });
-  assert.deepEqual((await service.preview(member)).actions, []);
+  assert.deepEqual((await service.preview(member)).actions.map(item => item.id), [changed.id]);
+  const stored = await installer.authorize(commands.id, member.id);
+  assert.deepEqual(stored.state.protected, [changed.id, missing.id, partial.id]);
+});
+
+test('Una reversión sin cambios verificables muestra el informe sin ofrecer suspender el bot', async t => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember([installerPermissions, Permissions.ManageGuild]);
+  const { channel } = await installer.start(member.id);
+  const suspend = t.mock.fn(async () => {});
+  const service = new GuildUninstall(installer, suspend, () => {});
+  const reply = t.mock.fn(async () => {});
+  await service.handle({
+    user: member.user, channelId: channel.id, isChatInputCommand: () => true,
+    options: { getSubcommand: () => 'revertir' }, async deferReply() {}, editReply: reply,
+  });
+  const [payload] = reply.mock.calls[0].arguments;
+  assert.match(payload.content, /No hay cambios verificables/);
+  assert.equal(payload.components, undefined);
+  assert.equal(service.plan, null);
+  assert.equal(suspend.mock.callCount(), 0);
 });
 
 test('La retirada exige confirmación del mismo usuario y solo sale del servidor de origen', async t => {
@@ -256,10 +289,10 @@ test('La reversión combina protección y dashboard con un historial continuo y 
   t.after(async () => { await runtime.close(); await restarted.close(); });
   await runtime.initialize();
   const preview = await runtime.uninstall.preview(member);
-  assert.deepEqual(preview.actions.map(({ id, before }) => [id, before]), [[metrics.id, defaultPermissions]]);
+  assert.deepEqual(preview.actions.map(({ id, target }) => [id, target]), [[metrics.id, defaultPermissions]]);
   const set = metrics.permissionOverwrites.set.bind(metrics.permissionOverwrites);
   metrics.permissionOverwrites.set = async entries => { await set(entries); throw new Error('Respuesta perdida'); };
-  assert.match((await runtime.uninstall.restore(member, preview))[0], /no confirmó/);
+  assert.match((await runtime.uninstall.restore(member, preview))[0].text, /no confirmó/);
   assert.equal(runtime.registration, null);
   await runtime.close();
 
@@ -269,7 +302,7 @@ test('La reversión combina protección y dashboard con un historial continuo y 
   const retry = await restarted.uninstall.preview(member);
   assert.equal(retry.actions.length, 0);
   assert.equal(retry.alreadyRestored.length, 1);
-  assert.match((await restarted.uninstall.restore(member, retry))[0], /permisos restaurados/);
+  assert.match((await restarted.uninstall.restore(member, retry))[0].text, /cambios de THGM revertidos/);
   assert.equal(permissionSignature(metrics.permissionOverwrites.cache.values()), defaultPermissions);
   assert.deepEqual((await installer.authorize(channel.id, member.id)).state.protected, []);
 });
