@@ -43,7 +43,7 @@ La consola inicia el programa en tu PC para esta prueba. Mantén abierta la vent
 2. Dentro de `#thgm-commands`, escribe `/thgm-configurar`. Elige **Español** o **English** una sola vez para el asistente y el bot. Pulsa **Ingresar nombre** y escribe el nombre de tu hermandad de WoW Forever.
 3. Para cada canal, elige una categoría o **Sin categoría**. También puedes seleccionar un canal de reglas existente que sea visible para los nuevos miembros.
 4. Selecciona los canales existentes que quieres proteger y pulsa **Revisar plan**. Al pulsar **Aplicar y publicar**, el instalador, el bot y el rol de acceso pueden ver los canales seleccionados. El rol de acceso también puede enviar mensajes y responder en foros y canales multimedia. Discord conserva el acceso del propietario y de quienes tienen **Administrador**.
-5. El bot publica el reglamento completo en el canal de reglas elegido, junto con el botón **Aceptar reglas**. Si el panel ya existe, actualiza el mismo mensaje cuando cambia el reglamento.
+5. El bot publica el reglamento en el idioma configurado para el servidor, junto con el botón **Aceptar reglas**. El texto se mantiene en [`src/rules.js`](src/rules.js). Cuando el bot arranca con una versión que cambia el reglamento, edita el panel existente en el canal elegido.
 
 | Español / Inglés | Responsabilidad |
 |---|---|

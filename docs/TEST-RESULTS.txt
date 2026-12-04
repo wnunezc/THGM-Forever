@@ -245,3 +245,9 @@ Actualización de una sola tarjeta del 4 de diciembre de 2026
 
 - La captura de Tártaro mostró etiquetas legibles y nuevas publicaciones separadas por quince minutos. La prueba reprodujo el duplicado al omitir el adjunto de la respuesta de Discord.
 - Pasaron la sintaxis y las 52 pruebas. Se comprobó la edición del ID guardado, la recuperación por título y pie tras reiniciar sin referencia, y el reintento de guardado mientras se sigue editando el mismo mensaje. Queda pendiente comprobar el siguiente ciclo en Discord.
+
+Actualización del reglamento del 4 de diciembre de 2026
+
+- npm.cmd run check y las 52 pruebas de npm.cmd test pasaron sin omisiones.
+- Se serializó la plantilla en español e inglés con los enlaces de CurseForge, el registro de personaje, la referencia al canal de información y el botón de aceptación.
+- Un doble de Discord confirmó que el reglamento que exigía addons se sustituye en el mismo mensaje y que un segundo intento omite la edición. Queda pendiente comprobar el panel publicado en Discord.

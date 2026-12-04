@@ -8,11 +8,11 @@ import {
 import { DiscordAdapter } from '../src/discord-adapter.js';
 import { RegistrationUI } from '../src/ui.js';
 
-test('El panel muestra las seis normas, el ejemplo de apodo y el botón de aceptación', () => {
+test('El panel muestra las seis normas actualizadas, los addons opcionales y el botón de aceptación', () => {
   const registrationChannel = '100000000000000123';
-  for (const [language, label, finalRule] of [
-    ['es', 'Aceptar reglas', /Cambiá tu apodo al entrar/],
-    ['en', 'Accept rules', /Update your nickname when you join/],
+  for (const [language, label, respect, addons, registration] of [
+    ['es', 'Aceptar reglas', 'cualquier otro canal de comunicación', 'Los addons no son obligatorios', 'Realizá el registro de tu personaje'],
+    ['en', 'Accept rules', 'any other communication channel', 'Addons are optional', 'Register your character'],
   ]) {
     const guildName = 'Los Guardianes';
     const ui = new RegistrationUI({ language, registrationChannel, guildName }, {}, {}, {});
@@ -22,9 +22,13 @@ test('El panel muestra las seis normas, el ejemplo de apodo y el botón de acept
     assert.ok(description.includes('**Los Guardianes**'));
     assert.match(ui.panel('registration').embeds[0].toJSON().title, /Los Guardianes/);
     assert.deepEqual([...description.matchAll(/^(\d)\. \*\*/gm)].map(match => match[1]), ['1', '2', '3', '4', '5', '6']);
-    assert.match(description, finalRule);
-    assert.ok(description.includes('`#addons`'));
-    assert.ok(description.includes('`Juan (Zorro De Jade)`'));
+    assert.ok(description.includes(respect));
+    assert.ok(description.includes(`5. **${addons}.**`));
+    assert.ok(description.includes('[Tártaro](https://www.curseforge.com/wow/addons/tartaro)'));
+    assert.ok(description.includes('[Overlord Forever](https://www.curseforge.com/wow/addons/overlord-forever)'));
+    assert.ok(description.includes(`6. **${registration}**`));
+    assert.ok(description.includes('`#📋│información-de-la-guild`'));
+    assert.doesNotMatch(description, /`#addons`|Cambiá tu apodo al entrar|Update your nickname when you join/);
     assert.ok(description.includes(`<#${registrationChannel}>`));
     const [accept] = panel.components[0].toJSON().components;
     assert.equal(accept.custom_id, 'thgm:accept');
@@ -36,7 +40,7 @@ test('Actualiza el panel de normas publicado y omite la edición si ya está al 
   let edits = 0;
   const original = {
     id: 'rules-panel',
-    embeds: [{ title: 'Reglas', description: 'Lee las normas publicadas por los administradores en este canal.' }],
+    embeds: [{ title: '📜 Tártaro — Reglas', description: 'Los cuatro addons indicados en `#addons` son obligatorios.' }],
     async edit(panel) {
       edits++;
       this.embeds = panel.embeds.map(item => item.toJSON());
@@ -55,7 +59,7 @@ test('Actualiza el panel de normas publicado y omite la edición si ya está al 
   const config = { guildId: 'guild', guildName: 'Tártaro', rulesChannel: 'rules-channel', registrationChannel: 'registration-channel' };
   const ui = new RegistrationUI(config, repo, {}, discord);
   assert.equal(await ui.publish('rules', { onlyIfChanged: true }), original.id);
-  assert.match(original.embeds[0].description, /Tratemos a todos con respeto/);
+  assert.match(original.embeds[0].description, /Los addons no son obligatorios/);
   await ui.publish('rules', { onlyIfChanged: true });
   assert.equal(edits, 1);
 });
