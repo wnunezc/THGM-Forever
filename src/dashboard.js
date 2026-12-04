@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, OverwriteType,
-  PermissionFlagsBits as P, PermissionsBitField, SlashCommandBuilder, escapeMarkdown,
+  PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as DiscordCode, SlashCommandBuilder, escapeMarkdown,
 } from 'discord.js';
 import { BlizzardError, blizzardRegions, guildSlug } from './blizzard.js';
 import { dashboardPayload, isDashboardCard, summarizeRoster, translateDashboard } from './dashboard-card.js';
@@ -17,6 +17,17 @@ export const dashboardInterval = 15 * 60 * 1000;
 const readonlyPermissions = P.SendMessages | P.SendMessagesInThreads | P.CreatePublicThreads | P.CreatePrivateThreads | P.AddReactions;
 const publishPermissions = [...botChannelPermissions, P.AttachFiles];
 const overwrites = channel => channel.permissionOverwrites.cache.values();
+const permissionNames = [
+  [P.ViewChannel, 'Ver canal', 'View Channel'],
+  [P.ReadMessageHistory, 'Leer el historial de mensajes', 'Read Message History'],
+  [P.SendMessages, 'Enviar mensajes', 'Send Messages'],
+  [P.EmbedLinks, 'Insertar enlaces', 'Embed Links'],
+  [P.AttachFiles, 'Adjuntar archivos', 'Attach Files'],
+  [P.ManageChannels, 'Gestionar canal', 'Manage Channel'],
+  [P.ManageRoles, 'Gestionar permisos', 'Manage Permissions'],
+];
+
+class DashboardAccessError extends UserError {}
 
 export const dashboardCommand = new SlashCommandBuilder().setName(dashboardCommandName)
   .setDescription('Publicar el dashboard de la hermandad / Publish guild metrics')
@@ -59,6 +70,29 @@ export class GuildDashboard {
   }
 
   t(es, en) { return translateDashboard(this.language, es, en); }
+
+  async checkAccess(work, es, en) {
+    try { return await work(); } catch (error) {
+      if (![DiscordCode.MissingAccess, DiscordCode.MissingPermissions].includes(error.code)) throw error;
+      throw new DashboardAccessError(this.t(es, en));
+    }
+  }
+
+  async metricsChannel(id) {
+    let channel;
+    try {
+      channel = await this.checkAccess(() => this.guild.channels.fetch(id, { force: true }),
+        `El bot no puede abrir <#${id}>. En Editar canal → Permisos, añade al bot **THGM Forever BOT** y permite **Ver canal**.`,
+        `The bot cannot open <#${id}>. In Edit Channel → Permissions, add **THGM Forever BOT** and allow **View Channel**.`);
+    } catch (error) {
+      if (error.code !== DiscordCode.UnknownChannel) throw error;
+    }
+    if (channel?.type !== ChannelType.GuildText) {
+      throw new DashboardAccessError(this.t('Selecciona un canal de texto disponible para las métricas.',
+        'Choose an available text channel for metrics.'));
+    }
+    return channel;
+  }
 
   error(error) {
     switch (error.status) {
@@ -107,8 +141,8 @@ export class GuildDashboard {
   }
 
   async update() {
-    const target = await this.guild.channels.fetch(this.settings.channelId, { force: true });
-    if (target?.type !== ChannelType.GuildText || !isDashboardReadOnly(target, this.guild.id, this.botId) ||
+    const target = await this.metricsChannel(this.settings.channelId);
+    if (!isDashboardReadOnly(target, this.guild.id, this.botId) ||
         !target.permissionsFor(this.guild.members.me)?.has(publishPermissions)) {
       throw new UserError(this.t('Revisa los permisos del canal con /thgm-dashboard.', 'Review the channel permissions with /thgm-dashboard.'));
     }
@@ -128,9 +162,20 @@ export class GuildDashboard {
   }
 
   async publish(target, payload, settings) {
+    const message = await this.checkAccess(() => this.writeCard(target, payload, settings.messageId),
+      `Discord bloqueó la publicación en <#${target.id}>. Revisa **Ver canal**, **Leer el historial de mensajes**, **Enviar mensajes**, **Insertar enlaces** y **Adjuntar archivos** para el bot.`,
+      `Discord blocked publishing in <#${target.id}>. Check **View Channel**, **Read Message History**, **Send Messages**, **Embed Links** and **Attach Files** for the bot.`);
+    if (settings.messageId !== message.id) {
+      const saved = { ...settings, messageId: message.id };
+      await this.saveSettings(this.configId, saved);
+      this.settings = saved;
+    }
+  }
+
+  async writeCard(target, payload, messageId) {
     let message;
-    if (settings.messageId) {
-      try { message = await target.messages.fetch({ message: settings.messageId, force: true }); } catch (error) {
+    if (messageId) {
+      try { message = await target.messages.fetch({ message: messageId, force: true }); } catch (error) {
         if (error.code !== 10008) throw error;
       }
     }
@@ -141,19 +186,23 @@ export class GuildDashboard {
         break;
       }
     }
-    if (message) await message.edit({ ...payload, attachments: [] });
-    else message = await target.send(payload);
+    if (!message) return target.send(payload);
+    await message.edit({ ...payload, attachments: [] });
+    return message;
+  }
 
-    if (settings.messageId !== message.id) {
-      const configChannel = await this.installer.requirePrivate({ id: this.configId });
-      const saved = { ...settings, messageId: message.id };
-      await saveDashboard(configChannel, saved);
-      this.settings = saved;
-    }
+  async saveSettings(configId, settings) {
+    await this.checkAccess(async () => {
+      const configChannel = await this.installer.requirePrivate({ id: configId });
+      await saveDashboard(configChannel, settings);
+    }, 'Discord bloqueó el guardado en #thgm-config. Ejecuta /thgm-diagnostico para revisar el acceso del bot.',
+    'Discord blocked saving to #thgm-config. Run /thgm-diagnostico to check the bot’s access.');
   }
 
   async authorize(interaction) {
-    const authorized = await this.installer.authorize(interaction.channelId, interaction.user.id);
+    const authorized = await this.checkAccess(() => this.installer.authorize(interaction.channelId, interaction.user.id),
+      'Discord bloqueó el acceso a los canales de instalación. Ejecuta /thgm-diagnostico para revisar #thgm-commands, #thgm-config y #thgm-database.',
+      'Discord blocked access to the setup channels. Run /thgm-diagnostico to check #thgm-commands, #thgm-config and #thgm-database.');
     this.language = authorized.state.language ?? 'es';
     if (!authorized.state.ready || authorized.state.pendingPlan) {
       throw new UserError(this.t('Termina primero la configuración con /thgm-configurar.', 'Finish setup with /thgm-configurar first.'));
@@ -168,10 +217,18 @@ export class GuildDashboard {
       throw new UserError(this.t('Elige un canal de texto dedicado a métricas.', 'Choose a text channel dedicated to metrics.'));
     }
     const me = await this.installer.bot();
-    const target = await this.installer.target(channelId, member, me);
-    if (target.type !== ChannelType.GuildText || !target.permissionsFor(me)?.has(publishPermissions)) {
-      throw new UserError(this.t('En el canal de métricas el bot necesita Ver canal, Leer historial, Enviar mensajes, Insertar enlaces y Adjuntar archivos.',
-        'In the metrics channel the bot needs View Channel, Read Message History, Send Messages, Embed Links and Attach Files.'));
+    const target = await this.metricsChannel(channelId);
+    const botPermissions = target.permissionsFor(me);
+    const missing = permissionNames.filter(([flag]) => !botPermissions?.has(flag))
+      .map(([, es, en]) => `**${this.t(es, en)}**`).join(', ');
+    if (missing) {
+      throw new DashboardAccessError(this.t(
+        `En <#${channelId}>, abre Editar canal → Permisos y activa estos permisos para **THGM Forever BOT**: ${missing}.`,
+        `In <#${channelId}>, open Edit Channel → Permissions and allow these permissions for **THGM Forever BOT**: ${missing}.`));
+    }
+    if (!target.permissionsFor(member)?.has(installerPermissions)) {
+      throw new DashboardAccessError(this.t(`Tu cuenta necesita **Gestionar canal** y **Gestionar permisos** en <#${channelId}>.`,
+        `Your account needs **Manage Channel** and **Manage Permissions** in <#${channelId}>.`));
     }
     return target;
   }
@@ -186,6 +243,10 @@ export class GuildDashboard {
     const work = command ? this.preview(interaction) : this.confirm(interaction);
     this.flight = work;
     try { return await work; } catch (error) {
+      if (error instanceof DashboardAccessError) {
+        this.report('Acceso al dashboard', error);
+        return interaction.editReply({ content: `⚠️ ${error.message}`, components: [], allowedMentions: { parse: [] } });
+      }
       if (!(error instanceof BlizzardError)) throw error;
       return interaction.editReply({ content: `⚠️ ${this.error(error)}`, components: [] });
     } finally { this.flight = null; }
@@ -249,11 +310,14 @@ export class GuildDashboard {
       throw new UserError(this.t('La configuración o los permisos cambiaron. Ejecuta /thgm-dashboard para revisar otra vez.',
         'Setup or permissions changed. Run /thgm-dashboard to review again.'));
     }
-    await saveDashboard(authorized.configChannel, settings);
+    await this.saveSettings(authorized.configChannel.id, settings);
     this.configId = authorized.configChannel.id;
     this.schedule(settings, false);
     if (!isDashboardReadOnly(target, this.guild.id, this.botId)) {
-      await target.permissionOverwrites.set(dashboardOverwrites(target, this.guild.id, this.botId), 'THGM: dashboard de solo lectura');
+      await this.checkAccess(
+        () => target.permissionOverwrites.set(dashboardOverwrites(target, this.guild.id, this.botId), 'THGM: dashboard de solo lectura'),
+        `Discord bloqueó el cambio de permisos en <#${target.id}>. Revisa **Gestionar canal** y **Gestionar permisos** para el bot.`,
+        `Discord blocked permission changes in <#${target.id}>. Check **Manage Channel** and **Manage Permissions** for the bot.`);
     }
     await this.publish(target, plan.payload, settings);
     return interaction.editReply({ content: this.t(`✅ Dashboard publicado en <#${target.id}>. Se actualiza cada 15 minutos.`,

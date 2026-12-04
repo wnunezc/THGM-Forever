@@ -243,6 +243,12 @@ test('El dashboard requiere confirmación, conserva otros canales y recupera una
   } });
   const getMessages = async target => [...(await target.messages.fetch({})).values()];
   const defaults = loadHostConfig({ DISCORD_TOKEN: 'fixture' }).defaults;
+  const fetchChannel = guild.channels.fetch;
+  let hiddenMetrics = false;
+  guild.channels.fetch = async (id, options) => {
+    if (hiddenMetrics && id === metrics.id) throw Object.assign(new Error('Missing Access'), { code: 50001 });
+    return fetchChannel(id, options);
+  };
   let runtime;
   const start = async () => {
     const current = new GuildRuntime(guild, f.botId, defaults, null, blizzard);
@@ -268,6 +274,16 @@ test('El dashboard requiere confirmación, conserva otros canales y recupera una
 
   assert.match((await request({ channelId: chat.id })).content, /thgm-commands/);
   assert.match((await request({ actor: f.createMember() })).content, /instalador autorizado/);
+  hiddenMetrics = true;
+  const blocked = await request();
+  assert.ok(blocked.content.includes(`<#${metrics.id}>`));
+  assert.match(blocked.content, /THGM Forever BOT.*Ver canal/);
+  hiddenMetrics = false;
+  f.me.permissions.remove(Permissions.AttachFiles);
+  metrics.permissionOverwrites.cache.get(f.botId).allow.remove(Permissions.AttachFiles);
+  assert.match((await request()).content, /THGM Forever BOT.*Adjuntar archivos/);
+  assert.equal(tokens, 0);
+  f.me.permissions.add(Permissions.AttachFiles);
   const first = await request();
   assert.match(first.content, /Tártaro.*3 personajes/);
   const [apply, cancel] = first.components[0].toJSON().components;

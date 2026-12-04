@@ -230,3 +230,8 @@ Dashboard de la hermandad del 3 de diciembre de 2026
 - npm.cmd ci reprodujo el lockfile. npm.cmd run check y docker compose config --quiet pasaron. Las 51 pruebas pasaron.
 - La prueba de integración usó respuestas simuladas de Battle.net y Discord. Verificó OAuth, la consulta por región, la confirmación privada, la cancelación, el cambio de permisos entre vista previa y confirmación, la restricción de escritura solo en el canal elegido, el PNG, la ausencia de nombres en el estado guardado, la edición de la misma tarjeta y la recuperación al reiniciar. Un límite de Blizzard conservó el último resultado correcto.
 - Se inspeccionó un PNG de muestra. Queda pendiente activar el dashboard en Discord con las credenciales de Blizzard.
+
+Acceso al canal de métricas del 3 de diciembre de 2026
+
+- Pasaron la validación de sintaxis y las 51 pruebas. La integración simuló `Missing Access` y un canal sin Adjuntar archivos. Las dos respuestas privadas nombraron el canal y los permisos pendientes antes de consultar Blizzard. Al restaurar el acceso, la misma prueba publicó la tarjeta.
+- Queda pendiente repetir `/thgm-dashboard` en Tártaro para confirmar el permiso que Discord rechaza allí.

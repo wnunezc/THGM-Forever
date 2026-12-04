@@ -85,6 +85,8 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 
 La tarjeta muestra el total de personajes, cuántos llegaron a nivel 60 y dos gráficos por clase y nivel. Se edita cada 15 minutos y conserva los últimos datos correctos si falla una consulta. Repite el comando en el mismo canal para revisar su configuración. El bot recupera la referencia de la tarjeta desde `#thgm-config` al arrancar.
 
+Si Discord bloquea el acceso al canal de métricas, el comando te indica el canal y el permiso que falta. Abre **Editar canal → Permisos → Añadir miembros o roles**, selecciona **THGM Forever BOT** y activa los permisos indicados. Guarda y repite el comando desde `#thgm-commands`.
+
 ## Instalaciones existentes y recuperación
 
 - Ejecuta `/thgm-diagnostico` en un canal de texto del servidor con **Gestionar canales** y **Gestionar roles**. El informe privado comprueba la configuración, la jerarquía del bot, los permisos de sus canales y de los canales protegidos, y los paneles. Es de solo lectura y puede usarse aunque el registro de personajes esté bloqueado.
