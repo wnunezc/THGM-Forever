@@ -34,6 +34,10 @@ export function summarizeRoster(roster, classNames, language) {
 const xml = value => String(value).replace(/[\p{Cc}<>&]/gu, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[char] ?? '');
 const chartName = channelId => `thgm-guild-${channelId}.png`;
 const percentage = (count, total) => total ? Math.round(count * 100 / total) : 0;
+const cardCopy = {
+  es: { title: 'Métricas de la hermandad', footer: 'Última consulta correcta a Blizzard' },
+  en: { title: 'Guild metrics', footer: 'Last successful Blizzard refresh' },
+};
 
 function chartFont() {
   const family = process.platform === 'win32' ? 'Arial' : 'DejaVu Sans';
@@ -56,6 +60,7 @@ function chartSeries(title, rows, total, y, color) {
 export async function dashboardPayload(channelId, guild, snapshot, language) {
   const { Resvg } = await import('@resvg/resvg-js');
   const t = (es, en) => translateDashboard(language, es, en);
+  const copy = cardCopy[language] ?? cardCopy.es;
   const { total, maxLevel, averageLevel, levels, classes } = snapshot;
   const sectionY = 95 + classes.length * 38;
   const height = sectionY + 182;
@@ -74,18 +79,20 @@ export async function dashboardPayload(channelId, guild, snapshot, language) {
   const breakdown = [...classes, ...levels].map(([label, count]) => `${label} ${count}`).join(', ').slice(0, 650);
   return {
     embeds: [new EmbedBuilder().setColor(0x79aafc)
-      .setTitle(`${escapeMarkdown(guild.name).slice(0, 160)} · ${t('Métricas de la hermandad', 'Guild metrics')}`)
+      .setTitle(`${escapeMarkdown(guild.name).slice(0, 160)} · ${copy.title}`)
       .setDescription(summary).setImage(`attachment://${filename}`)
       .addFields(
         { name: t('Nivel promedio', 'Average level'), value: average, inline: true },
         { name: t('Clases representadas', 'Classes represented'), value: String(classes.length), inline: true },
       )
-      .setFooter({ text: t('Última consulta correcta a Blizzard', 'Last successful Blizzard refresh') }).setTimestamp()],
+      .setFooter({ text: copy.footer }).setTimestamp()],
     files: [{ attachment: png, name: filename, description: breakdown }],
     allowedMentions: { parse: [] },
   };
 }
 
 export function isDashboardCard(message, channelId) {
-  return Boolean(message?.attachments && [...message.attachments.values()].some(file => file.name === chartName(channelId)));
+  return message.embeds?.some(embed => Object.values(cardCopy).some(({ title, footer }) =>
+    embed.title?.endsWith(` · ${title}`) && embed.footer?.text === footer)) ||
+    Boolean(message.attachments && [...message.attachments.values()].some(file => file.name === chartName(channelId)));
 }

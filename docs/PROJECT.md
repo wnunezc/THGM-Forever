@@ -106,7 +106,7 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 | A18 | Editar el personaje principal desde **Ver mis personajes** | El bot conserva la ficha original, actualiza el apodo y recupera la edición después de reiniciar |
 | A19 | Ejecutar `/thgm-diagnostico` antes y después de subir un rol de prueba por encima del bot y reiniciarlo | El diagnóstico es privado. Identifica el rol que impide activar la inscripción y sigue disponible durante el bloqueo. |
 | A20 | Registrar un personaje que ya figura entre paréntesis al final del apodo, editar su nombre y reiniciar | La vista previa y el apodo muestran el personaje una sola vez. Tras la edición y el reinicio aparece el nombre nuevo. |
-| A21 | Ejecutar `/thgm-dashboard`, revisar la hermandad, confirmar y reiniciar | Una sola tarjeta se actualiza en el canal elegido. Una cuenta normal puede verla y el canal de conversación de prueba mantiene la escritura. |
+| A21 | Ejecutar `/thgm-dashboard`, revisar la hermandad, confirmar, reiniciar y esperar un ciclo de 15 minutos | Se mantiene el ID de la tarjeta al editarla. Una cuenta normal puede verla y el canal de conversación de prueba mantiene la escritura. |
 
 ## Decisiones explícitas y pendientes
 

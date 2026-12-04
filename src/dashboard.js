@@ -162,13 +162,17 @@ export class GuildDashboard {
   }
 
   async publish(target, payload, settings) {
-    const message = await this.checkAccess(() => this.writeCard(target, payload, settings.messageId),
+    const unrecorded = this.unrecordedCard?.channelId === target.id ? this.unrecordedCard : null;
+    const messageId = unrecorded?.messageId ?? settings.messageId;
+    const message = await this.checkAccess(() => this.writeCard(target, payload, messageId),
       `Discord bloqueó la publicación en <#${target.id}>. Revisa **Ver canal**, **Leer el historial de mensajes**, **Enviar mensajes**, **Insertar enlaces** y **Adjuntar archivos** para el bot.`,
       `Discord blocked publishing in <#${target.id}>. Check **View Channel**, **Read Message History**, **Send Messages**, **Embed Links** and **Attach Files** for the bot.`);
-    if (settings.messageId !== message.id) {
-      const saved = { ...settings, messageId: message.id };
+    if (unrecorded || settings.messageId !== message.id) {
+      this.unrecordedCard = { channelId: target.id, messageId: message.id };
+      const saved = { ...settings, ...this.unrecordedCard };
       await this.saveSettings(this.configId, saved);
       this.settings = saved;
+      this.unrecordedCard = null;
     }
   }
 
@@ -176,19 +180,24 @@ export class GuildDashboard {
     let message;
     if (messageId) {
       try { message = await target.messages.fetch({ message: messageId, force: true }); } catch (error) {
-        if (error.code !== 10008) throw error;
+        if (error.code !== DiscordCode.UnknownMessage) throw error;
+        return this.recoverCard(target, payload, messageId);
       }
-    }
-    if (message?.author.id !== this.botId || !isDashboardCard(message, target.id)) {
-      message = null;
-      for await (const found of botMessages(target, this.botId, item => isDashboardCard(item, target.id))) {
-        message = found;
-        break;
+      if (message?.id !== messageId || message.author?.id !== this.botId) {
+        throw new UserError(this.t('Discord no pudo verificar la tarjeta guardada.', 'Discord could not verify the saved card.'));
       }
+      await message.edit({ ...payload, attachments: [] });
+      return message;
     }
-    if (!message) return target.send(payload);
-    await message.edit({ ...payload, attachments: [] });
-    return message;
+    return this.recoverCard(target, payload, target.id);
+  }
+
+  async recoverCard(target, payload, creationNonce) {
+    for await (const message of botMessages(target, this.botId, item => isDashboardCard(item, target.id))) {
+      await message.edit({ ...payload, attachments: [] });
+      return message;
+    }
+    return target.send({ ...payload, nonce: `d-${creationNonce}`, enforceNonce: true });
   }
 
   async saveSettings(configId, settings) {

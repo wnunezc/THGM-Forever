@@ -4,7 +4,7 @@
 
 THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. La versión `0.2.0-alpha` cubre la pasarela de ingreso de una Guild. El administrador configura su nombre en Discord y la facción se define en el entorno del bot. Un administrador delegado inicia con `/thgm-start` y continúa con `/thgm-configurar`.
 
-## Estado al 3 de diciembre de 2026
+## Estado al 4 de diciembre de 2026
 
 | Funcionalidad | Estado verificable |
 |---|---|
@@ -14,7 +14,7 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Varios servidores con una instancia | Probado con dos servidores simulados, la misma cuenta, registros simultáneos y recuperación tras reiniciar. Queda pendiente la comprobación en dos servidores reales. |
 | Diagnóstico de instalación | `/thgm-diagnostico` pasó pruebas de acceso privado, permisos, paneles y jerarquía con Discord simulado. Queda pendiente ejecutarlo en Discord. |
-| Dashboard de la hermandad | La captura de Tártaro confirmó la publicación con datos de Blizzard y mostró etiquetas ausentes en el PNG. Se verificó en Linux la carga explícita de la fuente y el gráfico corregido. Queda pendiente comprobarlo en Discord. |
+| Dashboard de la hermandad | Las capturas de Tártaro confirmaron la lectura de Blizzard y el PNG con etiquetas, y mostraron publicaciones periódicas duplicadas. La prueba reproduce el duplicado sin metadatos del adjunto y comprueba que se edita el mensaje guardado. Queda pendiente confirmar un ciclo nuevo en Discord. |
 | Catálogo de raza, clase, función y profesiones | Las nuevas combinaciones de raza y clase de Forever se contrastaron con Blizzard. Las funciones y profesiones quedan pendientes de comprobar en el cliente del juego. |
 
 El proyecto usa `discord.js 14.28.1`, `undici 6.29.1` y `@resvg/resvg-js 2.6.2` mediante [package-lock.json](package-lock.json). Pasaron 52 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).

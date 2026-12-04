@@ -240,3 +240,8 @@ Etiquetas del dashboard del 3 de diciembre de 2026
 
 - La captura de Discord mostró 127 personajes, 4 de nivel 60 y un gráfico sin texto. El render ahora carga DejaVu Sans desde los archivos del contenedor y resuelve la familia sans-serif de forma explícita.
 - Pasaron las 52 pruebas en Windows y la prueba de render en Linux. Se inspeccionó un PNG de muestra con encabezados, etiquetas, cantidades y porcentajes. Se comprobaron los límites de los rangos y el nivel promedio en la tarjeta. Queda pendiente ver el PNG actualizado en Discord.
+
+Actualización de una sola tarjeta del 4 de diciembre de 2026
+
+- La captura de Tártaro mostró etiquetas legibles y nuevas publicaciones separadas por quince minutos. La prueba reprodujo el duplicado al omitir el adjunto de la respuesta de Discord.
+- Pasaron la sintaxis y las 52 pruebas. Se comprobó la edición del ID guardado, la recuperación por título y pie tras reiniciar sin referencia, y el reintento de guardado mientras se sigue editando el mismo mensaje. Queda pendiente comprobar el siguiente ciclo en Discord.

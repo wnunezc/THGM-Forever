@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { ButtonStyle, ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { attachBot } from '../src/bot.js';
 import { BlizzardClient } from '../src/blizzard.js';
+import { saveDashboard } from '../src/dashboard-state.js';
 import { DiscordSetup } from '../src/setup.js';
 import { GuildRuntime } from '../src/guild-runtime.js';
 import { SetupUI } from '../src/setup-ui.js';
@@ -314,6 +315,10 @@ test('El dashboard requiere confirmación, conserva otros canales y recupera una
   assert.equal(Buffer.from(file.attachment).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.doesNotMatch(JSON.stringify(await getMessages(auth.configChannel)), /Nombre reservado|fixture|example/);
 
+  firstCard.attachments.clear();
+  await runtime.dashboard.refresh();
+  assert.deepEqual((await getMessages(metrics)).map(card => card.id), [firstCard.id]);
+
   const updated = await request();
   const [repeat] = updated.components[0].toJSON().components;
   await request({ customId: repeat.custom_id });
@@ -321,14 +326,30 @@ test('El dashboard requiere confirmación, conserva otros canales y recupera una
   rateLimited = true;
   await runtime.dashboard.refresh();
   assert.match(firstCard.embeds[0].description, /\*\*3\*\* personajes/);
+  firstCard.attachments.clear();
+  await saveDashboard(auth.configChannel, { ...runtime.dashboard.settings, messageId: null });
   await runtime.close();
 
   memberCount = 4;
   rateLimited = false;
+  const writeConfig = auth.configChannel.send.bind(auth.configChannel);
+  auth.configChannel.send = async payload => {
+    if (payload.content.startsWith('THGM-DASHBOARD/1\n')) throw new Error('Guardado temporalmente indisponible');
+    return writeConfig(payload);
+  };
   runtime = await start();
-  await runtime.dashboard.flight;
+  await runtime.dashboard.flight?.catch(() => {});
   assert.deepEqual((await getMessages(metrics)).map(card => card.id), [firstCard.id]);
   assert.match(firstCard.embeds[0].description, /\*\*4\*\* personajes/);
+  assert.equal(runtime.dashboard.unrecordedCard?.messageId, firstCard.id);
+
+  auth.configChannel.send = writeConfig;
+  firstCard.attachments.clear();
+  firstCard.embeds = [];
+  await runtime.dashboard.refresh();
+  assert.deepEqual((await getMessages(metrics)).map(card => card.id), [firstCard.id]);
+  assert.match(firstCard.embeds[0].description, /\*\*4\*\* personajes/);
+  assert.equal(runtime.dashboard.settings.messageId, firstCard.id);
   assert.equal(tokens, 1);
 });
 
