@@ -57,6 +57,32 @@ export function permissionSignature(entries) {
     .map(({ id, type, allow, deny }) => `${id}:${type}:${bits(allow)}:${bits(deny)}`).sort().join('|');
 }
 
+export function protectedPermissions(channel, guildId, botId, installerId, accessRole, allowWriting) {
+  const entries = restrictedVisibility(channel, guildId, new Map([
+    [botId, OverwriteType.Member], [installerId, OverwriteType.Member], [accessRole, OverwriteType.Role],
+  ]));
+  if (allowWriting) {
+    const access = entries.find(entry => entry.id === accessRole);
+    const forumOrMedia = channel.type === ChannelType.GuildForum || channel.type === ChannelType.GuildMedia;
+    const writing = forumOrMedia ? P.SendMessages | P.SendMessagesInThreads : P.SendMessages;
+    access.allow |= writing;
+    access.deny &= ~writing;
+  }
+  return entries;
+}
+
+async function decodeState(content, readPart) {
+  const data = JSON.parse(content.slice(statePrefix.length));
+  if (!data.parts) return data;
+  const parts = [];
+  for (const id of data.parts) {
+    const part = await readPart(id);
+    if (!part?.startsWith(partPrefix)) throw new UserError('La configuración guardada está incompleta.');
+    parts.push(part.slice(partPrefix.length));
+  }
+  return JSON.parse(parts.join(''));
+}
+
 export class Installer {
   constructor(guild, botId) {
     this.guild = guild;
@@ -120,19 +146,38 @@ export class Installer {
   async read(channel) {
     if (!channel) return null;
     for await (const message of botMessages(channel, this.botId, statePrefix)) {
-      const data = JSON.parse(message.content.slice(statePrefix.length));
-      if (!data.parts) return data;
-      const parts = [];
-      for (const id of data.parts) {
+      return decodeState(message.content, async id => {
         const part = await channel.messages.fetch(id);
-        if (part.author.id !== this.botId || !part.content.startsWith(partPrefix)) {
-          throw new UserError('La configuración guardada está incompleta.');
-        }
-        parts.push(part.content.slice(partPrefix.length));
-      }
-      return JSON.parse(parts.join(''));
+        if (part?.author.id === this.botId) return part.content;
+      });
     }
     return null;
+  }
+
+  async history(commands, configChannel) {
+    const entries = new Map();
+    for (const channel of new Set([commands, configChannel])) {
+      for await (const message of botMessages(channel, this.botId, 'THGM-CONFIG')) {
+        let { id, content } = message;
+        if (channel === configChannel && content.startsWith(configArchivePrefix)) {
+          const newline = content.indexOf('\n');
+          id = content.slice(configArchivePrefix.length, newline);
+          content = content.slice(newline + 1);
+        }
+        if (!content.startsWith(statePrefix) && !content.startsWith(partPrefix)) continue;
+        if (!/^\d{17,20}$/.test(id) || (entries.has(id) && entries.get(id) !== content)) {
+          throw new UserError('Las copias del historial de configuración no coinciden.');
+        }
+        entries.set(id, content);
+      }
+    }
+    const ordered = [...entries.keys()].sort((a, b) => Number(BigInt(a) - BigInt(b)));
+    const states = [];
+    for (const id of ordered) {
+      const content = entries.get(id);
+      if (content.startsWith(statePrefix)) states.push(await decodeState(content, part => entries.get(part)));
+    }
+    return states;
   }
 
   async save(channel, state) {
@@ -288,6 +333,7 @@ export class Installer {
     }
     if (!state) return null;
     const commands = await this.requirePrivate(channel, state.installerId);
+    if (state.suspended) return { suspended: true, language: state.language };
     await this.persistInstallation(commands, state, storage);
     return this.resources(channel, state);
   }
@@ -372,17 +418,8 @@ export class Installer {
     if (!state.ready) await this.provision(configChannel, state, config);
     for (const [id, expected] of Object.entries(config.targets)) {
       const target = await this.target(id, member, me);
-      const entries = restrictedVisibility(target, this.guild.id, new Map([
-        [this.botId, OverwriteType.Member], [state.installerId, OverwriteType.Member],
-        [state.roles.accessRole, OverwriteType.Role],
-      ]));
-      if (config.allowWriting) {
-        const access = entries.find(entry => entry.id === state.roles.accessRole);
-        const forumOrMedia = target.type === ChannelType.GuildForum || target.type === ChannelType.GuildMedia;
-        const writing = forumOrMedia ? P.SendMessages | P.SendMessagesInThreads : P.SendMessages;
-        access.allow |= writing;
-        access.deny &= ~writing;
-      }
+      const entries = protectedPermissions(target, this.guild.id, this.botId, state.installerId,
+        state.roles.accessRole, config.allowWriting);
       const actual = permissionSignature(target.permissionOverwrites.cache.values());
       if (permissionSignature(entries) === actual) continue;
       if (actual !== expected) throw new UserError('Cambió un canal seleccionado. Revisa su configuración antes de reanudar.');
@@ -393,6 +430,7 @@ export class Installer {
       guildName: config.guildName ?? state.guildName,
       protected: [...new Set([...(state.protected ?? []), ...Object.keys(config.targets)])], pendingPlan: null,
     });
+    delete state.suspended;
     await this.save(configChannel, state);
     return this.resources(channel, state);
   }

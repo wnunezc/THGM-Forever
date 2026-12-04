@@ -37,6 +37,7 @@ export class GuildDiagnostics {
       const state = await this.installer.read(storage.configChannel) ?? await this.installer.read(commands);
       if (state) {
         this.language = state.language ?? state.pendingPlan?.language ?? this.language;
+        if (state.suspended) throw new Error(this.t('La instalación está suspendida.', 'The installation is suspended.'));
         if (!state.ready) throw new Error(this.t('Continúa la instalación con /thgm-configurar.', 'Continue setup with /thgm-configurar.'));
         return { config: this.installer.resources(commands, state), commands, storage, state };
       }

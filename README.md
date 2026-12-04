@@ -96,4 +96,12 @@ Si Discord bloquea el acceso al canal de métricas, el comando te indica el cana
 - Usa `/thgm-panel` para actualizar los paneles y `/thgm-sync` para reconciliar roles y apodo de un miembro. El catálogo de raza y clase incorpora las combinaciones publicadas por Blizzard para WoW Forever, incluido Cielonato. [Anuncio oficial de Blizzard](https://news.blizzard.com/es-mx/article/24315820/world-of-warcraft-forever-ya-disponible)
 - Discord limita el cambio de apodo por jerarquía. El bot conserva la ficha y concluye la tarea una vez aplicados los roles. Si cambia la jerarquía, `/thgm-sync` vuelve a comprobar el apodo. [Jerarquía de permisos de Discord](https://docs.discord.com/developers/topics/permissions#permission-hierarchy)
 
+## Revertir o desinstalar
+
+1. Ejecuta `/thgm-desinstalar revertir` para revisar qué permisos se pueden restaurar. La vista previa es privada. El propietario o el instalador autorizado puede confirmarla. Ambos necesitan **Gestionar servidor** y el instalador necesita, además, **Gestionar canales** y **Gestionar roles**.
+2. Al confirmar, se suspende la instalación en ese servidor y se restauran los permisos cuyo estado anterior está guardado y cuyo estado actual coincide con el que aplicó el bot. Esto incluye planes anteriores conservados en `#thgm-config` o archivados desde `#thgm-commands`. Los permisos que cambiaron después, los planes interrumpidos y los cambios que carecen de historial se indican para revisión manual. Los canales, roles, apodos, fichas y mensajes se conservan.
+3. Ejecuta `/thgm-desinstalar retirar` y confirma para que el bot salga de ese servidor. Este paso requiere **Gestionar servidor** y también se puede usar por separado. La aplicación sigue atendiendo los demás servidores. [Discord — Salir de un servidor](https://docs.discord.com/developers/resources/user#leave-guild)
+
+Si quieres reactivar una instalación suspendida, vuelve a confirmar el plan en `#thgm-commands` con `/thgm-configurar`. Si ya retiraste la aplicación, añádela primero de nuevo.
+
 [Estado del proyecto](MAESTRO-DESARROLLO.md) · [Arquitectura y pruebas de aceptación](docs/PROJECT.md) · [Resultados de pruebas](docs/TEST-RESULTS.txt)

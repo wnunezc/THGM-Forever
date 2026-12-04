@@ -107,6 +107,8 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 | A19 | Ejecutar `/thgm-diagnostico` antes y después de subir un rol de prueba por encima del bot y reiniciarlo | El diagnóstico es privado. Identifica el rol que impide activar la inscripción y sigue disponible durante el bloqueo. |
 | A20 | Registrar un personaje que ya figura entre paréntesis al final del apodo, editar su nombre y reiniciar | La vista previa y el apodo muestran el personaje una sola vez. Tras la edición y el reinicio aparece el nombre nuevo. |
 | A21 | Ejecutar `/thgm-dashboard`, revisar la hermandad, confirmar, reiniciar y esperar un ciclo de 15 minutos | Se mantiene el ID de la tarjeta al editarla. Una cuenta normal puede verla y el canal de conversación de prueba mantiene la escritura. |
+| A22 | Abrir `/thgm-desinstalar revertir` en una instalación anterior, revisar el plan y cancelar | La vista previa identifica canales recuperables y conflictos. Los permisos y la configuración siguen iguales. |
+| A23 | En el servidor de pruebas, confirmar la reversión, reiniciar y confirmar `/thgm-desinstalar retirar` | Se restauran solo los permisos verificables, el bot sigue suspendido después de reiniciar y sale únicamente del servidor de pruebas. El historial se conserva. |
 
 ## Decisiones explícitas y pendientes
 

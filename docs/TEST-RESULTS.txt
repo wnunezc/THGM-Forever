@@ -251,3 +251,9 @@ Actualización del reglamento del 4 de diciembre de 2026
 - npm.cmd run check y las 52 pruebas de npm.cmd test pasaron sin omisiones.
 - Se serializó la plantilla en español e inglés con los enlaces de CurseForge, el registro de personaje, la referencia al canal de información y el botón de aceptación.
 - Un doble de Discord confirmó que el reglamento que exigía addons se sustituye en el mismo mensaje y que un segundo intento omite la edición. Queda pendiente comprobar el panel publicado en Discord.
+
+Reversión y retirada del bot del 4 de diciembre de 2026
+
+- npm.cmd run check y las 55 pruebas de npm.cmd test pasaron sin omisiones.
+- Las pruebas recuperaron permisos desde estados fragmentados del formato anterior archivados al migrar. Verificaron el bloqueo al instalador no autorizado, la conservación de cambios posteriores y la retirada aislada tras confirmar con el mismo usuario.
+- La prueba de recuperación simuló una respuesta perdida tras restaurar permisos. El reinicio conservó la suspensión y el siguiente plan reconoció el canal ya restaurado. Se verificó una secuencia continua de protección y dashboard. Queda pendiente comprobar la vista previa en una instalación anterior y aplicar la reversión y la retirada en Discord de pruebas.

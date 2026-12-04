@@ -4,12 +4,14 @@ import { EventEmitter } from 'node:events';
 import { ButtonStyle, ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { attachBot } from '../src/bot.js';
 import { BlizzardClient } from '../src/blizzard.js';
+import { dashboardOverwrites } from '../src/dashboard.js';
 import { saveDashboard } from '../src/dashboard-state.js';
 import { DiscordSetup } from '../src/setup.js';
 import { GuildRuntime } from '../src/guild-runtime.js';
 import { SetupUI } from '../src/setup-ui.js';
-import { Installer, installerPermissions, restrictedVisibility } from '../src/installer.js';
+import { Installer, installerPermissions, permissionSignature, restrictedVisibility } from '../src/installer.js';
 import { loadHostConfig } from '../src/config.js';
+import { GuildUninstall } from '../src/uninstall.js';
 
 function fixture(index = 0n) {
   let nextId = 100000000000000100n + index * 1000n;
@@ -136,6 +138,140 @@ test('El token basta para arrancar y los IDs manuales requieren identificar su s
   assert.equal(loadHostConfig(env).resources, null);
   assert.throws(() => loadHostConfig({ ...env, RULES_CHANNEL_ID: '100000000000000002' }), /REGISTRATION_CHANNEL_ID/);
   assert.throws(() => loadHostConfig({ ...env, DISCORD_GUILD_ID: '', RULES_CHANNEL_ID: '100000000000000002' }), /requieren DISCORD_GUILD_ID/);
+});
+
+test('Recupera los permisos de una instalación anterior archivada y conserva cambios posteriores', async t => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember([installerPermissions, Permissions.ManageGuild]);
+  const installerRole = await f.guild.roles.create({ name: 'thgm-installer-user', permissions: [] });
+  const access = await f.guild.roles.create({ name: 'Tartaro', permissions: [] });
+  const former = await f.guild.roles.create({ name: 'Rol anterior', permissions: [] });
+  await member.roles.add(installerRole.id);
+  const commands = await f.guild.channels.create({ name: 'thgm-commands', permissionOverwrites: installer.botOnlyPermissions() });
+  const original = [{ id: former.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel, Permissions.SendMessages] }];
+  const protectedChannels = [];
+  const targets = {};
+  for (const name of ['restaurar', 'cambiado', 'sin-historial']) {
+    const channel = await f.guild.channels.create({ name, permissionOverwrites: original });
+    protectedChannels.push(channel);
+    if (name !== 'sin-historial') targets[channel.id] = permissionSignature(channel.permissionOverwrites.cache.values());
+    await channel.permissionOverwrites.set([
+      { id: f.guild.id, type: OverwriteType.Role, deny: [Permissions.ViewChannel] },
+      { id: f.botId, type: OverwriteType.Member, allow: [Permissions.ViewChannel] },
+      { id: member.id, type: OverwriteType.Member, allow: [Permissions.ViewChannel] },
+      { id: access.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel] },
+      { id: former.id, type: OverwriteType.Role, allow: [Permissions.SendMessages] },
+    ]);
+  }
+  const [restore, changed, missing] = protectedChannels;
+  const state = { installerId: member.id, installerRole: installerRole.id, installLanguage: 'es', language: 'es',
+    guildName: 'Hermandad existente', roles: { accessRole: access.id }, channels: {},
+    choices: Array.from({ length: 110 }, (_, index) => String(100000000000005000n + BigInt(index))) };
+  await installer.save(commands, { ...state, ready: false, pendingPlan: { targets } });
+  await installer.save(commands, { ...state, ready: true, pendingPlan: null, protected: protectedChannels.map(channel => channel.id) });
+  await installer.load();
+  assert.equal(await installer.read(commands), null);
+
+  const admin = f.createMember([installerPermissions, Permissions.ManageGuild]);
+  const suspend = t.mock.fn(async () => {});
+  const service = new GuildUninstall(installer, suspend, () => {});
+  await assert.rejects(service.preview(admin), /propietario o al instalador/);
+  f.guild.ownerId = admin.id;
+  admin.permissions.add(Permissions.Administrator);
+  assert.deepEqual((await service.preview(admin)).actions.map(item => item.id), [restore.id, changed.id]);
+  const plan = await service.preview(member);
+  assert.deepEqual(plan.actions.map(item => item.id), [restore.id, changed.id]);
+  assert.match(plan.lines.find(line => line.includes(missing.id)), /historial incompleto/);
+  assert.equal(suspend.mock.callCount(), 0);
+
+  const preserved = changed.permissionOverwrites.cache.get(former.id);
+  preserved.allow.add(Permissions.AddReactions);
+  const result = await service.restore(member, plan);
+  assert.match(result.find(line => line.includes(changed.id)), /cambiaron después/);
+  assert.equal(permissionSignature(restore.permissionOverwrites.cache.values()), targets[restore.id]);
+  assert.ok(changed.permissionOverwrites.cache.get(former.id).allow.has(Permissions.AddReactions));
+  assert.ok(missing.permissionOverwrites.cache.get(f.guild.id).deny.has(Permissions.ViewChannel));
+  assert.equal(suspend.mock.callCount(), 1);
+  assert.equal(f.roles.get(access.id).name, 'Tartaro');
+  assert.deepEqual(await new Installer(f.guild, f.botId).load(), { suspended: true, language: 'es' });
+  assert.deepEqual((await service.preview(member)).actions, []);
+});
+
+test('La retirada exige confirmación del mismo usuario y solo sale del servidor de origen', async t => {
+  const f = fixture();
+  const other = fixture(1n);
+  const runtime = new GuildRuntime(f.guild, f.botId, {}, null);
+  const otherRuntime = new GuildRuntime(other.guild, other.botId, {}, null);
+  t.after(async () => { await runtime.close(); await otherRuntime.close(); });
+  const member = f.createMember(Permissions.ManageGuild);
+  const admin = f.createMember(Permissions.ManageGuild);
+  const leave = t.mock.fn(async () => {});
+  const otherLeave = t.mock.fn(async () => {});
+  f.guild.leave = leave;
+  other.guild.leave = otherLeave;
+  const { id: channelId } = await f.guild.channels.create({ name: 'general' });
+  let response;
+  const interaction = {
+    guildId: f.guild.id, channelId, user: member.user, commandName: 'thgm-desinstalar',
+    isChatInputCommand: () => true, options: { getSubcommand: () => 'retirar' },
+    async deferReply() { this.deferred = true; },
+    async editReply(payload) { response = payload; },
+  };
+  await runtime.handleInteraction(interaction);
+  const customId = response.components[0].toJSON().components[0].custom_id;
+  const button = { ...interaction, customId, isChatInputCommand: () => false, isButton: () => true,
+    async reply(payload) { response = payload; }, async deferUpdate() { this.deferred = true; } };
+  await runtime.handleInteraction({ ...button, user: admin.user });
+  assert.match(response.content, /vista previa nueva/);
+  await otherRuntime.handleInteraction(button);
+  assert.equal(leave.mock.callCount(), 0);
+  await runtime.handleInteraction(button);
+  await runtime.handleInteraction(button);
+  assert.equal(leave.mock.callCount(), 1);
+  assert.equal(otherLeave.mock.callCount(), 0);
+  assert.equal(f.channels.size, 1);
+});
+
+test('La reversión combina protección y dashboard con un historial continuo y se recupera tras reiniciar', async t => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember([installerPermissions, Permissions.ManageGuild]);
+  const { channel, state } = await installer.start(member.id);
+  const metrics = await f.guild.channels.create({ name: 'metricas' });
+  const defaultPermissions = permissionSignature(metrics.permissionOverwrites.cache.values());
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const choices = { language: 'es', installLanguage: 'es', guildName: 'Hermandad', placements, selected: [metrics.id] };
+  const plan = await installer.prepare(channel, state, member, choices);
+  const resources = await installer.apply(channel, state, member, plan);
+  const readonly = dashboardOverwrites(metrics, f.guild.id, f.botId);
+  await saveDashboard(f.channels.get(resources.configChannel), { channelId: metrics.id, permissionRestore: {
+    before: permissionSignature(metrics.permissionOverwrites.cache.values()), after: permissionSignature(readonly),
+  } });
+  await metrics.permissionOverwrites.set(readonly);
+
+  const defaults = loadHostConfig({ DISCORD_TOKEN: 'fixture' }).defaults;
+  const runtime = new GuildRuntime(f.guild, f.botId, defaults, null);
+  const restarted = new GuildRuntime(f.guild, f.botId, defaults, null);
+  t.after(async () => { await runtime.close(); await restarted.close(); });
+  await runtime.initialize();
+  const preview = await runtime.uninstall.preview(member);
+  assert.deepEqual(preview.actions.map(({ id, before }) => [id, before]), [[metrics.id, defaultPermissions]]);
+  const set = metrics.permissionOverwrites.set.bind(metrics.permissionOverwrites);
+  metrics.permissionOverwrites.set = async entries => { await set(entries); throw new Error('Respuesta perdida'); };
+  assert.match((await runtime.uninstall.restore(member, preview))[0], /no confirmó/);
+  assert.equal(runtime.registration, null);
+  await runtime.close();
+
+  await restarted.initialize();
+  assert.equal(restarted.suspended, true);
+  assert.equal(restarted.registration, undefined);
+  const retry = await restarted.uninstall.preview(member);
+  assert.equal(retry.actions.length, 0);
+  assert.equal(retry.alreadyRestored.length, 1);
+  assert.match((await restarted.uninstall.restore(member, retry))[0], /permisos restaurados/);
+  assert.equal(permissionSignature(metrics.permissionOverwrites.cache.values()), defaultPermissions);
+  assert.deepEqual((await installer.authorize(channel.id, member.id)).state.protected, []);
 });
 
 test('El diagnóstico privado comprueba permisos y paneles incluso tras un arranque incompleto', async t => {
@@ -387,10 +523,10 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
     app.client.guilds.cache.set(server.guild.id, server.guild);
     await app.dispatch(Events.GuildCreate, server.guild);
   }
-  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard']);
+  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard', 'thgm-desinstalar']);
   assert.equal(empty.channels.size, 0);
   for (const server of [a, b]) {
-    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard', 'thgm-panel', 'thgm-sync']);
+    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard', 'thgm-desinstalar', 'thgm-panel', 'thgm-sync']);
   }
 
   async function player(bot, server) {

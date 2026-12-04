@@ -10,6 +10,7 @@ import { RegistrationUI } from './ui.js';
 import { SetupUI } from './setup-ui.js';
 import { SyncStatus, UserError } from './domain.js';
 import { userMessage } from './i18n.js';
+import { GuildUninstall, uninstallCommand, uninstallCommandName, uninstallControl } from './uninstall.js';
 
 const diagnosticsCommand = 'thgm-diagnostico';
 const setupCommands = [
@@ -40,9 +41,11 @@ export class GuildRuntime {
     this.botId = botId;
     this.defaults = defaults;
     this.legacyResources = legacyResources;
+    this.blizzard = blizzard;
     this.installer = new Installer(guild, botId);
     this.dashboard = new GuildDashboard(this.installer, blizzard, (action, error) => this.report(action, error));
     this.setupUI = new SetupUI(this.installer, (resources, options) => this.activate(resources, options));
+    this.uninstall = new GuildUninstall(this.installer, () => this.suspend(), (action, error) => this.report(action, error));
     this.activation = Promise.resolve();
     this.interactions = new Set();
     this.closed = false;
@@ -55,11 +58,15 @@ export class GuildRuntime {
   async initialize() {
     this.setupUI.busy = true;
     try {
-      for (const command of setupCommands) await this.guild.commands.create(command.toJSON());
+      for (const command of [...setupCommands, uninstallCommand]) await this.guild.commands.create(command.toJSON());
       if (this.closed) return;
       console.log(`THGM Forever conectado a ${this.guild.name} | /thgm-start disponible`);
       const resources = await this.installer.load() ?? this.legacyResources ?? await new DiscordSetup(this.guild, this.botId).load();
-      if (resources && !this.closed) await this.activate(resources);
+      if (resources?.suspended) {
+        this.suspended = true;
+        this.uninstall.language = resources.language;
+      }
+      else if (resources && !this.closed) await this.activate(resources);
     } catch (error) {
       this.report('Configuración pendiente. Revisa /thgm-configurar', error);
     } finally {
@@ -70,6 +77,11 @@ export class GuildRuntime {
   activate(resources, options) {
     const next = this.activation.then(async () => {
       if (this.closed) return;
+      this.uninstall.language = resources.language;
+      if (this.suspended) {
+        this.dashboard = new GuildDashboard(this.installer, this.blizzard, (action, error) => this.report(action, error));
+        this.suspended = false;
+      }
       await this.dashboard.restore(resources).catch(error => this.report('Dashboard', error));
       return this.activateRegistration(resources, options);
     });
@@ -112,7 +124,7 @@ export class GuildRuntime {
       if (current) void this.release(current).catch(error => this.report('Cerrar registro anterior', error));
       for (const { user } of repo.knownUsers(config.guildId)) repo.queue(config.guildId, user);
       const flush = () => {
-        if (this.closed || this.guild.available === false) return;
+        if (this.closed || this.suspended || this.guild.available === false) return;
         ui.sweep();
         void this.run(registration.pending, () => service.flush()).catch(error => this.report('Cola', error));
       };
@@ -160,6 +172,16 @@ export class GuildRuntime {
     if (this.registration) await this.release(this.registration);
   }
 
+  async suspend() {
+    this.suspended = true;
+    this.setupUI.session = null;
+    await this.activation;
+    await this.dashboard.close();
+    const registration = this.registration;
+    this.registration = null;
+    if (registration) await this.release(registration);
+  }
+
   handleInteraction(interaction) {
     if (this.closed || interaction.guildId !== this.guild.id) return;
     return this.run(this.interactions, () => this.dispatchInteraction(interaction));
@@ -167,14 +189,21 @@ export class GuildRuntime {
 
   async dispatchInteraction(interaction) {
     const command = interaction.isChatInputCommand();
+    const uninstall = command ? interaction.commandName === uninstallCommandName : interaction.customId?.startsWith(uninstallControl);
     const dashboard = command ? interaction.commandName === dashboardCommandName
       : interaction.customId?.startsWith(dashboardControl);
     const setup = command ? setupCommands.some(builder => builder.name === interaction.commandName)
       : interaction.customId?.startsWith('thgm:setup:');
     const registration = command ? registrationNames.includes(interaction.commandName) : interaction.customId?.startsWith('thgm:');
-    if (!setup && !registration) return;
+    if (!setup && !registration && !uninstall) return;
     try {
+      if (uninstall) {
+        if (this.setupUI.busy) throw new UserError('Hay otra operación de configuración activa.');
+        this.setupUI.busy = true;
+        try { return await this.uninstall.handle(interaction); } finally { this.setupUI.busy = false; }
+      }
       if (dashboard) {
+        if (this.suspended) throw new UserError('La instalación está suspendida.');
         if (this.setupUI.busy) throw new UserError('El asistente está procesando el paso anterior.');
         this.setupUI.busy = true;
         try { return await this.dashboard.handle(interaction); } finally { this.setupUI.busy = false; }
@@ -187,17 +216,20 @@ export class GuildRuntime {
         return await interaction.editReply(await diagnostics.run());
       }
       if (setup) return await this.setupUI.handle(interaction);
+      if (this.suspended) throw new UserError('La instalación está suspendida.');
       const current = this.registration;
       if (!current) throw new UserError('Un administrador debe completar /thgm-configurar.');
       return await this.run(current.pending, () => this.handleRegistration(current, interaction, command));
     } catch (error) {
       if (!(error instanceof UserError)) this.report('Interacción', error);
-      const language = dashboard ? this.dashboard.language : setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
+      const language = uninstall || this.suspended ? this.uninstall.language : dashboard ? this.dashboard.language
+        : setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
       const response = { content: `⚠️ ${userMessage(language, error)}`, flags: MessageFlags.Ephemeral };
-      const deferredReply = dashboard || command || ['thgm:start', 'thgm:accept', 'thgm:edit'].includes(interaction.customId);
+      const deferredReply = uninstall || dashboard || command || ['thgm:start', 'thgm:accept', 'thgm:edit'].includes(interaction.customId);
       try {
         if (interaction.deferred && !interaction.replied && deferredReply) {
-          await interaction.editReply({ content: response.content, embeds: [], components: [], ...(dashboard ? { attachments: [] } : {}) });
+          await interaction.editReply({ content: response.content, embeds: [], components: [],
+            ...(dashboard || uninstall ? { attachments: [] } : {}) });
         } else if (interaction.deferred || interaction.replied) {
           await interaction.followUp(response);
         } else {
@@ -232,7 +264,7 @@ export class GuildRuntime {
   }
 
   memberUpdated(old, member) {
-    if (this.closed || !this.registration || member.user.bot) return;
+    if (this.closed || this.suspended || !this.registration || member.user.bot) return;
     const registration = this.registration;
     const { config, repo, service } = registration;
     const changed = [config.rulesRole, config.registeredRole, config.accessRole]
@@ -244,6 +276,6 @@ export class GuildRuntime {
   }
 
   memberAdded(member) {
-    if (!this.closed && this.registration && !member.user.bot) this.registration.repo.queue(this.guild.id, member.id);
+    if (!this.closed && !this.suspended && this.registration && !member.user.bot) this.registration.repo.queue(this.guild.id, member.id);
   }
 }

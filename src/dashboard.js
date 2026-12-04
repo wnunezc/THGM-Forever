@@ -288,8 +288,14 @@ export class GuildDashboard {
     const snapshot = await this.snapshot(settings);
     const payload = await dashboardPayload(target.id, settings, snapshot, this.language);
     const id = randomUUID();
+    const previousPermissions = permissionSignature(overwrites(target));
+    const appliedPermissions = permissionSignature(dashboardOverwrites(target, this.guild.id, this.botId));
+    if (prior?.permissionRestore) settings.permissionRestore = prior.permissionRestore;
+    if (!prior && previousPermissions !== appliedPermissions) {
+      settings.permissionRestore = { before: previousPermissions, after: appliedPermissions };
+    }
     this.proposal = { id, userId: interaction.user.id, channelId: interaction.channelId, expires: Date.now() + dashboardInterval,
-      settings, payload, previousPermissions: permissionSignature(overwrites(target)), configId: authorized.configChannel.id };
+      settings, payload, previousPermissions, configId: authorized.configChannel.id };
     const label = `${escapeMarkdown(settings.name).slice(0, 150)} · ${region.toUpperCase()}`;
     return interaction.editReply({ allowedMentions: { parse: [] },
       content: this.t(`**${label}** · ${snapshot.total} personajes. Se publicará una tarjeta en <#${target.id}>. El canal quedará en modo de solo lectura para los miembros con acceso.`,

@@ -41,6 +41,12 @@ El canal thgm-commands concedió acceso a otra persona o rol. Ejecuta /thgm-star
 Un canal interno concedió acceso a otra persona o rol.|Another person or role has access to an internal channel.
 Falta un canal interno con datos de la instalación.|An internal channel with installation data is missing.
 Las copias de configuración no coinciden.|The configuration copies do not match.
+Las copias del historial de configuración no coinciden.|The configuration history copies do not match.
+Necesitas Gestionar servidor para usar este comando.|You need Manage Server to use this command.
+La reversión requiere al propietario o al instalador con Gestionar canales y Gestionar roles.|Restoration requires the server owner or the installer with Manage Channels and Manage Roles.
+Cambió la configuración. Abre una vista previa nueva.|The saved configuration changed. Open a new preview.
+La instalación está suspendida.|The installation is suspended.
+Hay otra operación de configuración activa.|Another setup operation is in progress.
 El asistente está reservado al instalador que lo inició.|Only the installer who started this setup can use it.
 Hay más de un rol thgm-installer-user.|There is more than one thgm-installer-user role.
 El rol thgm-installer-user debe estar sin permisos generales.|The thgm-installer-user role must have no server-wide permissions.
