@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { UserError } from './domain.js';
+import { UserError, nicknameBase } from './domain.js';
 /** In-memory projection and transactional notification outbox. */
 export class Repository {
   constructor() {
@@ -38,7 +38,24 @@ export class Repository {
       this.queue(guild, user);
     });
   }
-  add(g,u,base,d,at=new Date().toISOString()){return this.transaction(()=>{this.ensureMember(g,u,base);if(this.find(g,d.key))throw new UserError('El personaje ya está registrado en este servidor.');const main=this.list(g,u).length===0?1:0;if(main)this.db.prepare('UPDATE members SET base=? WHERE guild=? AND user=?').run(base,g,u);const result=this.db.prepare('INSERT INTO characters(guild,user,name,name_key,race,class_name,combat_role,professions,is_main,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(g,u,d.name,d.key,d.race,d.className,d.combatRole,JSON.stringify(d.professions),main,at);const id=Number(result.lastInsertRowid);this.db.prepare('INSERT INTO outbox(character_id) VALUES(?)').run(id);this.queue(g,u);return id;});}
+  add(guild, user, base, draft, at = new Date().toISOString()) {
+    return this.transaction(() => {
+      this.ensureMember(guild, user, base);
+      if (this.find(guild, draft.key)) throw new UserError('El personaje ya está registrado en este servidor.');
+      const first = this.list(guild, user).length === 0;
+      if (first) {
+        this.db.prepare('UPDATE members SET base=? WHERE guild=? AND user=?').run(nicknameBase(base, draft.name), guild, user);
+      }
+      const result = this.db.prepare(`INSERT INTO characters(
+        guild,user,name,name_key,race,class_name,combat_role,professions,is_main,created_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(guild, user, draft.name, draft.key, draft.race, draft.className, draft.combatRole,
+        JSON.stringify(draft.professions), Number(first), at);
+      const id = Number(result.lastInsertRowid);
+      this.db.prepare('INSERT INTO outbox(character_id) VALUES(?)').run(id);
+      this.queue(guild, user);
+      return id;
+    });
+  }
   setMain(g,u,id){return this.transaction(()=>{if(!this.list(g,u).some(c=>c.id===id))throw new Error('Personaje no encontrado.');this.db.prepare('UPDATE characters SET is_main=0 WHERE guild=? AND user=?').run(g,u);this.db.prepare('UPDATE characters SET is_main=1 WHERE guild=? AND user=? AND id=?').run(g,u,id);this.queue(g,u);});}
   queue(g,u){this.db.prepare('INSERT OR IGNORE INTO sync_queue VALUES(?,?)').run(g,u);}
   knownUsers(g){return this.db.prepare('SELECT user FROM members WHERE guild=?').all(g);}

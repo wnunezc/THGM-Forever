@@ -210,6 +210,7 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
   }
   const a = await configure(first, 'Primera Guild', 'es');
   const b = await configure(second, 'Second Guild', 'en');
+  a.member.displayName = 'Jugador (zorro verde)';
 
   async function start(servers) {
     const client = Object.assign(new EventEmitter(), {
@@ -301,6 +302,7 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
     playerA.register('Zorro', 'Verde', 'No-muerto', 'Paladín'), playerB.register('Zorro', 'Verde'),
   ]);
   assert.match(registerA.content, /Personaje registrado/);
+  assert.equal(a.member.nickname, 'Jugador (Zorro Verde)');
   assert.match(registerB.content, /Character registered/);
   assert.match((await playerB.register('Nube', 'Azul')).content, /Character registered/);
   assert.ok(a.member.roles.cache.has(a.resources.accessRole));
@@ -328,10 +330,12 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
   assert.equal(a.member.nickname, 'Jugador (Zorro Dorado)');
   await restarted.stop();
 
+  a.member.nickname = 'Jugador (zorro verde) (Zorro Dorado)';
   const restored = await start([a]);
   const restoredPlayer = await player(restored, a);
   assert.match((await restoredPlayer.list()).embeds[0].toJSON().description, /Zorro Dorado.*No-muerto, Paladín/);
   await restored.stop();
+  assert.equal(a.member.nickname, 'Jugador (Zorro Dorado)');
   const cards = [...(await records.messages.fetch({ limit: 100 })).values()];
   assert.deepEqual(cards.map(message => [message.id, message.embeds[0].title]), [[oldCard.id, 'Zorro Dorado']]);
 });

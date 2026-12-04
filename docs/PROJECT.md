@@ -101,6 +101,7 @@ El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recu
 | A17 | Usar dos servidores con la misma cuenta y reiniciar el bot | Los comandos, permisos, fichas y sesiones se resuelven solo en el servidor que originó la interacción |
 | A18 | Editar el personaje principal desde **Ver mis personajes** | El bot conserva la ficha original, actualiza el apodo y recupera la edición después de reiniciar |
 | A19 | Ejecutar `/thgm-diagnostico` antes y después de subir un rol de prueba por encima del bot y reiniciarlo | El diagnóstico es privado. Identifica el rol que impide activar la inscripción y sigue disponible durante el bloqueo. |
+| A20 | Registrar un personaje que ya figura entre paréntesis al final del apodo, editar su nombre y reiniciar | La vista previa y el apodo muestran el personaje una sola vez. Tras la edición y el reinicio aparece el nombre nuevo. |
 
 ## Decisiones explícitas y pendientes
 

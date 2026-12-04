@@ -218,3 +218,9 @@ Diagnóstico de la configuración del 3 de diciembre de 2026
 - npm.cmd run check y docker compose config --quiet pasaron. npm.cmd test ejecutó 49 pruebas y todas pasaron.
 - Los dobles de Discord comprobaron la respuesta privada, el rechazo de un usuario sin permisos, la ausencia de escrituras, la escritura revocada en un canal protegido, un panel sin botones y el diagnóstico de un rol por encima del bot con la inscripción inactiva.
 - Queda pendiente ejecutar el comando en Discord real.
+
+Nombres de personaje duplicados en apodos del 3 de diciembre de 2026
+
+- La prueba reprodujo el apodo duplicado de la captura. La corrección elimina las repeticiones finales del personaje aunque varíen las mayúsculas, los espacios o la representación Unicode, y conserva otros paréntesis del nombre base.
+- Con dos servidores simulados se comprobó el apodo al registrar, editar y reconciliar al arrancar. El historial del personaje se conservó. npm.cmd run check y las 50 pruebas pasaron.
+- Queda pendiente comprobar la corrección automática del apodo en Discord real.

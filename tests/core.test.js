@@ -14,6 +14,12 @@ const draft={race:'Orco',className:'Brujo',combatRole:'DPS',professions:['Alquim
 function fixture(t){const repo=new Repository(':memory:');t.after(()=>repo.close());const members=new Map();const reports=[];let fail=false;const user=(id,name='Walter')=>{const m={id,displayName:name,roles:{cache:new Set()},nickname:null};members.set(id,m);return m;};const discord={member:async id=>members.get(id),grantRules:async m=>m.roles.cache.add('rules'),setAccess:async(m,a,r)=>{if(r)m.roles.cache.add('registered');else m.roles.cache.delete('registered');if(a)m.roles.cache.add('access');else m.roles.cache.delete('access');},setNickname:async(m,v)=>{m.nickname=v;},report:async(row,status)=>{if(fail)throw new Error('offline');reports.push([row,status]);}};const service=new RegistrationService(config,repo,discord,{status:async()=> 'manual'});return {repo,user,service,reports,fail:v=>{fail=v;}};}
 test('Nombre de dos partes y normalización',()=>{assert.equal(characterName(' Guld ','Anm'),'Guld Anm');assert.equal(nameKey('ÁnM'),'ánm');assert.throws(()=>characterName('Guld',''));assert.throws(()=>characterName('@everyone','Anm'));});
 test('Apodo conserva nombre base y evita sufijos duplicados por contrato',()=>{assert.equal(nickname('Walter','Guld Anm'),'Walter (Guld Anm)');assert.ok(nickname('A'.repeat(32),'Guld Anm').length<=32);assert.throws(()=>nickname('A','x'.repeat(31)));assert.ok(!nickname('A😀😀😀','x'.repeat(23)).includes('\uFFFD'));});
+test('El apodo quita solo las repeticiones finales del personaje registrado', () => {
+  assert.equal(nickname('WOODY (dott night)', 'Dott Night'), 'WOODY (Dott Night)');
+  assert.equal(nickname('W (Árbol) (a\u0301lamo   verde) (Álamo Verde)', 'Álamo Verde'), 'W (Árbol) (Álamo Verde)');
+  assert.equal(nickname('WOODY (Raid)', 'Dott Night'), 'WOODY (Raid) (Dott Night)');
+  assert.equal(nickname('(dott night)', 'Dott Night'), '(Dott Night)');
+});
 test('AND de permisos, cuatro combinaciones',()=>{for(const a of [false,true])for(const b of [false,true])assert.equal(accessState(a,b),a&&b);});
 test('Catálogo dependiente y límite de profesiones',()=>{validateSelection(catalog,'Horda',draft);assert.throws(()=>validateSelection(catalog,'Horda',{...draft,className:'Paladín'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,combatRole:'Tanque'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,professions:['Alquimia','Alquimia']}));});
 test('El catálogo incluye las combinaciones nuevas de Forever y distingue la facción del Cielonato', () => {

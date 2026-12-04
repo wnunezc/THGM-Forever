@@ -19,13 +19,27 @@ export function cleanName(value) {
 }
 export function characterName(first, last) { return `${cleanName(first)} ${cleanName(last)}`; }
 export function nameKey(name) { return name.normalize('NFC').toLocaleLowerCase('es'); }
+
+export function nicknameBase(base, character) {
+  const key = nameKey(character);
+  const trailingGroup = /\(([^()]*)\)$/u;
+  let result = base.trim();
+  while (true) {
+    const match = trailingGroup.exec(result);
+    if (!match || nameKey(match[1].trim().replace(/\s+/gu, ' ')) !== key) return result;
+    result = result.slice(0, match.index).trimEnd();
+  }
+}
+
 /** Discord uses a maximum of 32 characters. Preserve the complete name if possible. */
 export function nickname(base, character) {
   const suffix = ` (${character})`;
   const size = 32 - suffix.length;
   if (size < 1) throw new UserError('Nombre del personaje demasiado largo para el apodo de Discord (máximo 32 caracteres en total).');
+  const cleaned = nicknameBase(base, character);
+  if (!cleaned) return suffix.trimStart();
   let prefix = '';
-  for (const ch of base.trim()) { if ((prefix + ch).length > size) break; prefix += ch; }
+  for (const ch of cleaned) { if ((prefix + ch).length > size) break; prefix += ch; }
   if (!prefix.trim()) throw new UserError('El apodo no deja espacio para el nombre de Discord.');
   return prefix.trimEnd() + suffix;
 }
