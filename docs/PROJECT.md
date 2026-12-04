@@ -43,6 +43,8 @@ flowchart TD
 - `src/index.js` y `src/bot.js` conectan el bot a Discord y enrutan eventos por ID de servidor.
 - `src/guild-runtime.js` mantiene los comandos, el asistente, el repositorio y la cola de cada servidor.
 - `src/diagnostics.js` comprueba en modo de solo lectura la instalación, los roles, el acceso a los canales y sus paneles.
+- `src/blizzard.js` consulta Battle.net con credenciales de aplicación y comparte el token entre los servidores.
+- `src/dashboard.js`, `src/dashboard-state.js` y `src/dashboard-card.js` gestionan la confirmación del instalador, la referencia persistente del mensaje y los gráficos agregados.
 - `src/config.js` valida el catálogo y los IDs manuales de una instalación anterior.
 - `src/domain.js`: funciones puras, validación y formato de apodo.
 - `src/repository.js`: proyección en memoria, índices, transacciones y consultas.
@@ -68,6 +70,8 @@ Las instalaciones anteriores conservan el formato y la ubicación original de su
 Eventos versionados en mensajes del canal privado: accept, add, edit, main, reported, panel. Número de secuencia monotónico. El bot espera confirmación del envío antes de aplicar la mutación al índice RAM. Si falla envío o proyección, bloquea mutaciones hasta reinicio. Durante replay verifica secuencia; solo procesa mensajes propios con prefijo. Se guardan timestamps de aceptación/registro/reporte. La cola de reconciliación se recompone de usuarios conocidos; las notificaciones pendientes se reconstruyen de registros y eventos reported. Unicidad por guild y nombre normalizado; principal único por usuario. No se guardan credenciales ni archivos de datos en Discord. No se requiere proveedor externo de almacenamiento. SQLite en memoria es solo una dependencia integrada de Node. No hay transacciones distribuidas con Discord; una respuesta ambigua requiere revisar/reiniciar, y pueden duplicarse avisos o paneles si cae entre envío y registro de confirmación. Un journal eliminado total o parcialmente al final puede no ser detectable. La eliminación de registros a petición y la recuperación avanzada quedan pendientes; no usar en producción hasta establecer política de retención y privacidad.
 
 El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recuperación, las fichas anteriores empiezan en revisión 0 y los avisos históricos se asocian a esa revisión. Cada edición aumenta la revisión y vuelve a poner su ficha en la cola. Una confirmación de aviso de una revisión anterior mantiene pendiente la ficha nueva. Para recuperar un historial que ya contiene ediciones se requiere una versión que lea el evento `edit`.
+
+El dashboard consulta el listado de una hermandad de WoW Forever por región e identificador. La lista se reduce a recuentos por clase y nivel para la tarjeta. El estado `THGM-DASHBOARD/1` de `#thgm-config` conserva la hermandad verificada, la región, el canal y el ID del mensaje. Se consulta cada 15 minutos. La vista previa valida la identidad y los permisos antes de aplicar el modo de solo lectura al canal seleccionado. [Listado de WoW Forever](https://blizzard.pinta.land/forever/characters-and-guilds/#guilds) · [Edición de mensajes y adjuntos](https://docs.discord.com/developers/resources/message#edit-message)
 
 ## Flujo de pasarela
 
@@ -102,6 +106,7 @@ El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recu
 | A18 | Editar el personaje principal desde **Ver mis personajes** | El bot conserva la ficha original, actualiza el apodo y recupera la edición después de reiniciar |
 | A19 | Ejecutar `/thgm-diagnostico` antes y después de subir un rol de prueba por encima del bot y reiniciarlo | El diagnóstico es privado. Identifica el rol que impide activar la inscripción y sigue disponible durante el bloqueo. |
 | A20 | Registrar un personaje que ya figura entre paréntesis al final del apodo, editar su nombre y reiniciar | La vista previa y el apodo muestran el personaje una sola vez. Tras la edición y el reinicio aparece el nombre nuevo. |
+| A21 | Ejecutar `/thgm-dashboard`, revisar la hermandad, confirmar y reiniciar | Una sola tarjeta se actualiza en el canal elegido. Una cuenta normal puede verla y el canal de conversación de prueba mantiene la escritura. |
 
 ## Decisiones explícitas y pendientes
 

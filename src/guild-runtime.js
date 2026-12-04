@@ -1,5 +1,6 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { GuildDiagnostics } from './diagnostics.js';
+import { dashboardCommand, dashboardCommandName, dashboardControl, GuildDashboard } from './dashboard.js';
 import { DiscordAdapter } from './discord-adapter.js';
 import { DiscordRepository } from './discord-repository.js';
 import { DiscordSetup } from './setup.js';
@@ -15,6 +16,7 @@ const setupCommands = [
   new SlashCommandBuilder().setName('thgm-start').setDescription('Iniciar instalación / Start setup'),
   new SlashCommandBuilder().setName('thgm-configurar').setDescription('Configurar el servidor / Configure server'),
   new SlashCommandBuilder().setName(diagnosticsCommand).setDescription('Comprobar la configuración del bot / Check bot setup'),
+  dashboardCommand,
 ].map(command => command.setDefaultMemberPermissions(installerPermissions));
 const registrationNames = ['thgm-panel', 'thgm-sync'];
 
@@ -33,12 +35,13 @@ function registrationCommands(config) {
 }
 
 export class GuildRuntime {
-  constructor(guild, botId, defaults, legacyResources) {
+  constructor(guild, botId, defaults, legacyResources, blizzard) {
     this.guild = guild;
     this.botId = botId;
     this.defaults = defaults;
     this.legacyResources = legacyResources;
     this.installer = new Installer(guild, botId);
+    this.dashboard = new GuildDashboard(this.installer, blizzard, (action, error) => this.report(action, error));
     this.setupUI = new SetupUI(this.installer, (resources, options) => this.activate(resources, options));
     this.activation = Promise.resolve();
     this.interactions = new Set();
@@ -65,7 +68,11 @@ export class GuildRuntime {
   }
 
   activate(resources, options) {
-    const next = this.activation.then(() => this.activateRegistration(resources, options));
+    const next = this.activation.then(async () => {
+      if (this.closed) return;
+      await this.dashboard.restore(resources).catch(error => this.report('Dashboard', error));
+      return this.activateRegistration(resources, options);
+    });
     this.activation = next.catch(() => {});
     return next;
   }
@@ -146,8 +153,10 @@ export class GuildRuntime {
   async close() {
     this.closed = true;
     clearInterval(this.registration?.timer);
+    const dashboardClosed = this.dashboard.close();
     await Promise.allSettled(this.interactions);
     await this.activation;
+    await dashboardClosed;
     if (this.registration) await this.release(this.registration);
   }
 
@@ -158,11 +167,18 @@ export class GuildRuntime {
 
   async dispatchInteraction(interaction) {
     const command = interaction.isChatInputCommand();
+    const dashboard = command ? interaction.commandName === dashboardCommandName
+      : interaction.customId?.startsWith(dashboardControl);
     const setup = command ? setupCommands.some(builder => builder.name === interaction.commandName)
       : interaction.customId?.startsWith('thgm:setup:');
     const registration = command ? registrationNames.includes(interaction.commandName) : interaction.customId?.startsWith('thgm:');
     if (!setup && !registration) return;
     try {
+      if (dashboard) {
+        if (this.setupUI.busy) throw new UserError('El asistente está procesando el paso anterior.');
+        this.setupUI.busy = true;
+        try { return await this.dashboard.handle(interaction); } finally { this.setupUI.busy = false; }
+      }
       if (command && interaction.commandName === diagnosticsCommand) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         await this.installer.actor(interaction.user.id);
@@ -176,12 +192,12 @@ export class GuildRuntime {
       return await this.run(current.pending, () => this.handleRegistration(current, interaction, command));
     } catch (error) {
       if (!(error instanceof UserError)) this.report('Interacción', error);
-      const language = setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
+      const language = dashboard ? this.dashboard.language : setup ? this.setupUI.session?.installLanguage : this.registration?.config.language;
       const response = { content: `⚠️ ${userMessage(language, error)}`, flags: MessageFlags.Ephemeral };
-      const deferredReply = command || ['thgm:start', 'thgm:accept', 'thgm:edit'].includes(interaction.customId);
+      const deferredReply = dashboard || command || ['thgm:start', 'thgm:accept', 'thgm:edit'].includes(interaction.customId);
       try {
         if (interaction.deferred && !interaction.replied && deferredReply) {
-          await interaction.editReply({ content: response.content, embeds: [], components: [] });
+          await interaction.editReply({ content: response.content, embeds: [], components: [], ...(dashboard ? { attachments: [] } : {}) });
         } else if (interaction.deferred || interaction.replied) {
           await interaction.followUp(response);
         } else {

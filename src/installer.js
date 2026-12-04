@@ -2,6 +2,7 @@ import { ChannelType, OverwriteType, PermissionFlagsBits as P, PermissionsBitFie
 import { DiscordAdapter, botChannelPermissions } from './discord-adapter.js';
 import { botMessages } from './discord-history.js';
 import { cleanGuildName, UserError } from './domain.js';
+import { readDashboard } from './dashboard-state.js';
 
 export const installerPermissions = P.ManageChannels | P.ManageRoles;
 export const commandsName = 'thgm-commands';
@@ -51,7 +52,7 @@ export function restrictedVisibility(channel, guildId, viewers) {
   return [...entries.values()];
 }
 
-function signature(entries) {
+export function permissionSignature(entries) {
   return [...entries].filter(entry => bits(entry.allow) || bits(entry.deny))
     .map(({ id, type, allow, deny }) => `${id}:${type}:${bits(allow)}:${bits(deny)}`).sort().join('|');
 }
@@ -196,7 +197,7 @@ export class Installer {
       entry.allow |= required;
       entry.deny &= ~required;
     }
-    if (signature(entries) !== signature(channel.permissionOverwrites.cache.values())) {
+    if (permissionSignature(entries) !== permissionSignature(channel.permissionOverwrites.cache.values())) {
       await channel.permissionOverwrites.set(entries, reason);
     }
   }
@@ -266,13 +267,13 @@ export class Installer {
     if (state.configChannelId !== storage.configChannel.id || state.databaseChannelId !== storage.databaseChannel?.id) {
       throw new UserError('Falta un canal interno con datos de la instalación.');
     }
-    return { channel: await this.requirePrivate(channel, userId), state, member };
+    return { channel: await this.requirePrivate(channel, userId), configChannel: storage.configChannel, state, member };
   }
 
   resources(channel, state) {
     if (!state?.ready) return null;
     return { ...state.channels, ...state.roles, commandsChannel: channel.id, installerId: state.installerId,
-      databaseChannel: state.databaseChannelId,
+      databaseChannel: state.databaseChannelId, configChannel: state.configChannelId,
       ...(state.guildName ? { guildName: state.guildName } : {}),
       language: state.language, recruitmentChannel: null, recruiterRole: null };
   }
@@ -296,6 +297,10 @@ export class Installer {
     const names = new Map([...channels.values()].filter(Boolean).map(item => [item.id, item.name]));
     const excluded = new Set([channel.id, state.configChannelId, state.databaseChannelId,
       existingRules, ...Object.values(state.channels ?? {})]);
+    if (state.configChannelId) {
+      const dashboard = await readDashboard(await this.requirePrivate({ id: state.configChannelId }), this.botId);
+      if (dashboard) excluded.add(dashboard.channelId);
+    }
     return [...channels.values()]
       .filter(item => item && eligible.has(item.type) && !excluded.has(item.id))
       .map(item => ({ id: item.id, label: item.parentId ? `${names.get(item.parentId) ?? '—'} / ${item.name}` : item.name }))
@@ -324,7 +329,7 @@ export class Installer {
     const targets = {};
     for (const id of selected) {
       const target = await this.target(id, member, me);
-      targets[id] = signature(target.permissionOverwrites.cache.values());
+      targets[id] = permissionSignature(target.permissionOverwrites.cache.values());
     }
     const channels = await this.guild.channels.fetch();
     for (const key of channelKeys) {
@@ -351,7 +356,7 @@ export class Installer {
     if (!oldPlan) {
       for (const [id, expected] of Object.entries(plan.targets)) {
         const target = await this.target(id, member, me);
-        if (signature(target.permissionOverwrites.cache.values()) !== expected) {
+        if (permissionSignature(target.permissionOverwrites.cache.values()) !== expected) {
           throw new UserError('Cambió un canal seleccionado. Vuelve a revisar el plan.');
         }
       }
@@ -378,8 +383,8 @@ export class Installer {
         access.allow |= writing;
         access.deny &= ~writing;
       }
-      const actual = signature(target.permissionOverwrites.cache.values());
-      if (signature(entries) === actual) continue;
+      const actual = permissionSignature(target.permissionOverwrites.cache.values());
+      if (permissionSignature(entries) === actual) continue;
       if (actual !== expected) throw new UserError('Cambió un canal seleccionado. Revisa su configuración antes de reanudar.');
       await target.permissionOverwrites.set(entries, reason);
     }

@@ -7,7 +7,8 @@ export function loadHostConfig(env = process.env) {
   const catalog = JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url), 'utf8'));
   const faction = env.WOW_FACTION || 'Horda';
   if (!Object.hasOwn(catalog.races, faction)) throw new Error('WOW_FACTION debe existir en catalog.json');
-  const base = { token: env.DISCORD_TOKEN, guildId, guildName: env.GUILD_NAME || 'THGM Forever', faction, catalog };
+  const blizzard = { clientId: env.BLIZZARD_CLIENT_ID?.trim(), clientSecret: env.BLIZZARD_CLIENT_SECRET?.trim() };
+  const base = { token: env.DISCORD_TOKEN, guildId, guildName: env.GUILD_NAME || 'THGM Forever', faction, catalog, blizzard };
   const resources = ids.some(id => env[id]) || env.RECRUITER_ROLE_ID ? loadResources(env) : null;
   return { ...base, resources };
 }

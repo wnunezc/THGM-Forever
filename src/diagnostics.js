@@ -1,6 +1,8 @@
 import { ChannelType, PermissionFlagsBits as P, escapeMarkdown } from 'discord.js';
 import { botChannelPermissions, DiscordAdapter } from './discord-adapter.js';
 import { DiscordSetup } from './setup.js';
+import { isDashboardReadOnly } from './dashboard.js';
+import { readDashboard } from './dashboard-state.js';
 
 /** Live checks for the resources used by the bot. Every Discord operation here is a read. */
 export class GuildDiagnostics {
@@ -72,6 +74,7 @@ export class GuildDiagnostics {
 
   async checkInstallation({ config, commands, storage, state }, available) {
     const adapter = new DiscordAdapter(this.guild, config);
+    let dashboard;
     if (commands && state) {
       await this.checkChannel('#thgm-commands', () => this.installer.requirePrivate(commands, state.installerId));
       for (const [label, channel, id] of [
@@ -82,6 +85,10 @@ export class GuildDiagnostics {
           if (!channel || channel.id !== id) throw new Error(this.t('Falta el canal interno guardado.', 'The saved internal channel is missing.'));
           return channel;
         });
+      }
+      if (storage.configChannel) {
+        dashboard = await this.check(this.t('Configuración de métricas', 'Metrics configuration'),
+          () => readDashboard(storage.configChannel, this.botId), { showSuccess: false });
       }
       if (state.pendingPlan) {
         this.lines.push(this.t('⚠️ Hay un plan pendiente. Abre /thgm-configurar para revisarlo.',
@@ -123,7 +130,15 @@ export class GuildDiagnostics {
     if (config.recruitmentChannel) {
       await this.checkChannel(this.t('Canal de avisos', 'Recruitment notifications'), () => adapter.privateChannel(config.recruitmentChannel));
     }
-    await this.checkProtected(state, config, available);
+    if (dashboard) {
+      await this.check(this.t('Canal de métricas', 'Metrics channel'), () => {
+        const target = available.get(dashboard.channelId);
+        if (target?.type !== ChannelType.GuildText || !isDashboardReadOnly(target, this.guild.id, this.botId)) {
+          throw new Error(this.t('Revisa el modo de solo lectura con /thgm-dashboard.', 'Review read-only mode with /thgm-dashboard.'));
+        }
+      });
+    }
+    await this.checkProtected(state, config, available, dashboard?.channelId);
     await this.check(this.t('Registro de personajes', 'Character registration'), () => {
       if (!this.registration) throw new Error(this.t('Corrige el problema y pulsa Aplicar y publicar en /thgm-configurar.',
         'Resolve the problem and select Apply and publish in /thgm-configurar.'));
@@ -140,7 +155,7 @@ export class GuildDiagnostics {
     }
   }
 
-  async checkProtected(state, config, channels) {
+  async checkProtected(state, config, channels, dashboardId) {
     const protectedIds = state?.protected ?? [];
     if (!protectedIds.length) {
       this.lines.push(this.t('ℹ️ Canales protegidos por el asistente · 0', 'ℹ️ Wizard-protected channels · 0'));
@@ -159,11 +174,13 @@ export class GuildDiagnostics {
         if (!overwrites.get(this.guild.id)?.deny.has(P.ViewChannel, false) || exposed) {
           throw new Error(this.t('La visibilidad difiere del plan de protección.', 'Visibility differs from the protection plan.'));
         }
-        const writing = [P.ViewChannel, P.SendMessages];
+        const writing = id === dashboardId ? [P.ViewChannel] : [P.ViewChannel, P.SendMessages];
         if ([ChannelType.GuildForum, ChannelType.GuildMedia].includes(channel.type)) writing.push(P.SendMessagesInThreads);
         if (!channel.permissionsFor(config.accessRole, false)?.has(writing, false)) {
-          throw new Error(this.t('El rol de acceso necesita ver y escribir. Revisa este canal en /thgm-configurar.',
-            'The access role needs permission to view and write. Review this channel in /thgm-configurar.'));
+          throw new Error(id === dashboardId
+            ? this.t('El rol de acceso necesita ver el canal.', 'The access role needs permission to view the channel.')
+            : this.t('El rol de acceso necesita ver y escribir. Revisa este canal en /thgm-configurar.',
+              'The access role needs permission to view and write. Review this channel in /thgm-configurar.'));
         }
       }, { showSuccess: false });
     }

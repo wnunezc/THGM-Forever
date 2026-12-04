@@ -224,3 +224,9 @@ Nombres de personaje duplicados en apodos del 3 de diciembre de 2026
 - La prueba reprodujo el apodo duplicado de la captura. La corrección elimina las repeticiones finales del personaje aunque varíen las mayúsculas, los espacios o la representación Unicode, y conserva otros paréntesis del nombre base.
 - Con dos servidores simulados se comprobó el apodo al registrar, editar y reconciliar al arrancar. El historial del personaje se conservó. npm.cmd run check y las 50 pruebas pasaron.
 - Queda pendiente comprobar la corrección automática del apodo en Discord real.
+
+Dashboard de la hermandad del 3 de diciembre de 2026
+
+- npm.cmd ci reprodujo el lockfile. npm.cmd run check y docker compose config --quiet pasaron. Las 51 pruebas pasaron.
+- La prueba de integración usó respuestas simuladas de Battle.net y Discord. Verificó OAuth, la consulta por región, la confirmación privada, la cancelación, el cambio de permisos entre vista previa y confirmación, la restricción de escritura solo en el canal elegido, el PNG, la ausencia de nombres en el estado guardado, la edición de la misma tarjeta y la recuperación al reiniciar. Un límite de Blizzard conservó el último resultado correcto.
+- Se inspeccionó un PNG de muestra. Queda pendiente activar el dashboard en Discord con las credenciales de Blizzard.

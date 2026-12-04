@@ -1,7 +1,9 @@
 import { Events } from 'discord.js';
+import { BlizzardClient } from './blizzard.js';
 import { GuildRuntime } from './guild-runtime.js';
 
-export function attachBot(client, { guildId: legacyGuildId, resources, guildName, faction, catalog }) {
+export function attachBot(client, { guildId: legacyGuildId, resources, guildName, faction, catalog, blizzard }) {
+  const blizzardClient = new BlizzardClient(blizzard);
   const guilds = new Map();
   const leaving = new Map();
   let stopped = false;
@@ -18,7 +20,7 @@ export function attachBot(client, { guildId: legacyGuildId, resources, guildName
       });
     }
     const legacyResources = guild.id === legacyGuildId ? resources : null;
-    const runtime = new GuildRuntime(guild, client.user.id, { guildName, faction, catalog }, legacyResources);
+    const runtime = new GuildRuntime(guild, client.user.id, { guildName, faction, catalog }, legacyResources, blizzardClient);
     const ready = runtime.initialize();
     guilds.set(guild.id, { runtime, ready });
     return ready;

@@ -77,6 +77,14 @@ GitHub Pages aloja sitios estáticos. Los trabajos de GitHub Actions en runners 
 
 Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la misma aplicación de Discord. El bot recupera la configuración y los registros de cada servidor desde sus canales internos.
 
+## Panel de métricas de la hermandad
+
+1. Registra un cliente OAuth en Battle.net. En Northflank, abre **THGM-Forever → Environment → Runtime variables** y guarda las credenciales como `BLIZZARD_CLIENT_ID` y `BLIZZARD_CLIENT_SECRET`. [Portal de Battle.net](https://develop.battle.net/access) · [Variables de ejecución de Northflank](https://northflank.com/docs/v1/application/run/inject-runtime-variables)
+2. Desde `#thgm-commands`, el instalador autorizado ejecuta `/thgm-dashboard canal:#metrica-guild region:us`. Selecciona un canal de texto existente y la región de WoW Forever. `us` corresponde a América. Si Blizzard no reconoce el nombre guardado, indica el identificador exacto en la opción `slug`.
+3. Revisa la hermandad, la cantidad de personajes y el canal en la vista previa privada. Pulsa **Aplicar y publicar**. El canal conserva quién puede verlo. La escritura queda reservada al bot y al acceso de administración que da Discord. El bot necesita **Ver canal**, **Leer historial**, **Enviar mensajes**, **Insertar enlaces** y **Adjuntar archivos** en ese canal. [Permisos de Discord](https://docs.discord.com/developers/topics/permissions)
+
+La tarjeta muestra el total de personajes, cuántos llegaron a nivel 60 y dos gráficos por clase y nivel. Se edita cada 15 minutos y conserva los últimos datos correctos si falla una consulta. Repite el comando en el mismo canal para revisar su configuración. El bot recupera la referencia de la tarjeta desde `#thgm-config` al arrancar.
+
 ## Instalaciones existentes y recuperación
 
 - Ejecuta `/thgm-diagnostico` en un canal de texto del servidor con **Gestionar canales** y **Gestionar roles**. El informe privado comprueba la configuración, la jerarquía del bot, los permisos de sus canales y de los canales protegidos, y los paneles. Es de solo lectura y puede usarse aunque el registro de personajes esté bloqueado.

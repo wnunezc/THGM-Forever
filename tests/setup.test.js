@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { ButtonStyle, ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { attachBot } from '../src/bot.js';
+import { BlizzardClient } from '../src/blizzard.js';
 import { DiscordSetup } from '../src/setup.js';
 import { GuildRuntime } from '../src/guild-runtime.js';
 import { SetupUI } from '../src/setup-ui.js';
@@ -90,16 +91,18 @@ function fixture(index = 0n) {
               return new Map(page.map(message => [message.id, message]));
             },
           },
-          async send({ content = '', embeds = [], components = [] }) {
+          async send({ content = '', embeds = [], components = [], files = [] }) {
             const message = {
               id: String(nextId++), author: { id: botId }, content,
               flags: new MessageFlagsBitField(),
               embeds: embeds.map(embed => embed.toJSON()),
               components: messageRows(components),
+              attachments: new Map(files.map(file => [file.name, file])),
               async edit(update) {
                 if (update.content !== undefined) this.content = update.content;
                 if (update.embeds) this.embeds = update.embeds.map(embed => embed.toJSON());
                 if (update.components) this.components = messageRows(update.components);
+                if (update.files) this.attachments = new Map(update.files.map(file => [file.name, file]));
               },
             };
             messages.push(message);
@@ -194,6 +197,125 @@ test('El diagnóstico privado comprueba permisos y paneles incluso tras un arran
   assert.match(blocked, /❌ Registro de personajes/);
 });
 
+test('El dashboard requiere confirmación, conserva otros canales y recupera una sola tarjeta', async t => {
+  const f = fixture();
+  const member = f.createMember();
+  f.me.permissions.add(Permissions.AttachFiles);
+  const { guild, roles } = f;
+  guild.roles.everyone.permissions.add([Permissions.SendMessages, Permissions.ReadMessageHistory]);
+  const installer = new Installer(guild, f.botId);
+  const { channel, state } = await installer.start(member.id);
+  const botPermission = { id: f.botId, type: OverwriteType.Member, allow: [Permissions.EmbedLinks, Permissions.AttachFiles] };
+  const metrics = await guild.channels.create({ name: 'metrica-guild', permissionOverwrites: [botPermission] });
+  const chat = await guild.channels.create({ name: 'chat' });
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const plan = await installer.prepare(channel, state, member, {
+    guildName: 'Tártaro', language: 'es', installLanguage: 'es', placements, selected: [metrics.id, chat.id],
+  });
+  const resources = await installer.apply(channel, state, member, plan);
+  const auth = await installer.authorize(channel.id, member.id);
+  const access = roles.get(resources.accessRole);
+  const write = Permissions.SendMessages;
+  let memberCount = 3;
+  let rateLimited = false;
+  let tokens = 0;
+  const blizzard = new BlizzardClient({ clientId: 'fixture', clientSecret: 'fixture', async fetch(address, options) {
+    const url = new URL(address);
+    if (url.hostname === 'oauth.battle.net') {
+      tokens++;
+      assert.equal(options.body, 'grant_type=client_credentials');
+      return Response.json({ access_token: 'example', expires_in: 3600 });
+    }
+    assert.equal(url.hostname, 'us.api.blizzard.com');
+    assert.equal(options.headers.Authorization, 'Bearer example');
+    if (url.pathname === '/data/wow/playable-class/index') {
+      assert.equal(url.searchParams.get('namespace'), 'static-forever-us');
+      return Response.json({ classes: [{ id: 1, name: 'Guerrero' }] });
+    }
+    assert.equal(url.searchParams.get('namespace'), 'profile-forever-us');
+    if (url.pathname === '/data/wow/guild/t%C3%A1rtaro') return Response.json({ id: 10, name: 'Tártaro', slug: 'tártaro' });
+    assert.equal(url.pathname, '/data/wow/guild/t%C3%A1rtaro/roster');
+    if (rateLimited) return new Response(null, { status: 429 });
+    const members = Array.from({ length: memberCount }, (_, index) => ({ character: {
+      name: 'Nombre reservado', level: index === 0 ? 60 : 20, playable_class: { id: 1 },
+    } }));
+    return Response.json({ guild: { id: 10 }, members });
+  } });
+  const getMessages = async target => [...(await target.messages.fetch({})).values()];
+  const defaults = loadHostConfig({ DISCORD_TOKEN: 'fixture' }).defaults;
+  let runtime;
+  const start = async () => {
+    const current = new GuildRuntime(guild, f.botId, defaults, null, blizzard);
+    t.after(() => { if (!current.closed) return current.close(); });
+    await current.initialize();
+    return current;
+  };
+  runtime = await start();
+
+  async function request({ customId, actor = member, channelId = channel.id } = {}) {
+    let reply;
+    await runtime.handleInteraction({
+      guildId: guild.id, user: actor.user, commandName: 'thgm-dashboard', channelId, customId,
+      isChatInputCommand: () => !customId,
+      options: { getChannel: () => metrics, getString: name => name === 'region' ? 'us' : null },
+      async deferReply(payload) { assert.equal(payload.flags, MessageFlags.Ephemeral); this.deferred = true; },
+      async deferUpdate() { this.deferred = true; },
+      async editReply(payload) { reply = payload; },
+      async followUp(payload) { assert.equal(payload.flags, MessageFlags.Ephemeral); reply = payload; },
+    });
+    return reply;
+  }
+
+  assert.match((await request({ channelId: chat.id })).content, /thgm-commands/);
+  assert.match((await request({ actor: f.createMember() })).content, /instalador autorizado/);
+  const first = await request();
+  assert.match(first.content, /Tártaro.*3 personajes/);
+  const [apply, cancel] = first.components[0].toJSON().components;
+  assert.match((await request({ customId: apply.custom_id, actor: f.createMember() })).content, /vista previa nueva/);
+  assert.match((await request({ customId: cancel.custom_id })).content, /cancelada/);
+  assert.equal((await getMessages(metrics)).length, 0);
+  assert.equal(metrics.permissionsFor(access).has(write), true);
+
+  const stalePreview = await request();
+  const [stale] = stalePreview.components[0].toJSON().components;
+  metrics.permissionOverwrites.cache.get(access.id).allow.add(Permissions.AddReactions);
+  assert.match((await request({ customId: stale.custom_id })).content, /permisos cambiaron/);
+  assert.equal((await getMessages(metrics)).length, 0);
+  assert.equal(metrics.permissionsFor(access).has(write), true);
+
+  const preview = await request();
+  const [confirm] = preview.components[0].toJSON().components;
+  assert.match((await request({ customId: confirm.custom_id })).content, /Dashboard publicado/);
+  assert.equal(metrics.permissionsFor(access).has(write), false);
+  assert.equal(metrics.permissionsFor(access).has(Permissions.AddReactions), false);
+  assert.equal(metrics.permissionsFor(access).has(Permissions.ViewChannel), true);
+  assert.equal(metrics.permissionsFor(f.me).has(write), true);
+  assert.equal(chat.permissionsFor(access).has(write), true);
+  assert.deepEqual((await installer.existingChoices(channel, state)).map(({ id }) => id), [chat.id]);
+  const [firstCard] = await getMessages(metrics);
+  assert.match(firstCard.embeds[0].description, /\*\*3\*\* personajes/);
+  const [file] = firstCard.attachments.values();
+  assert.equal(Buffer.from(file.attachment).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.doesNotMatch(JSON.stringify(await getMessages(auth.configChannel)), /Nombre reservado|fixture|example/);
+
+  const updated = await request();
+  const [repeat] = updated.components[0].toJSON().components;
+  await request({ customId: repeat.custom_id });
+  assert.deepEqual((await getMessages(metrics)).map(card => card.id), [firstCard.id]);
+  rateLimited = true;
+  await runtime.dashboard.refresh();
+  assert.match(firstCard.embeds[0].description, /\*\*3\*\* personajes/);
+  await runtime.close();
+
+  memberCount = 4;
+  rateLimited = false;
+  runtime = await start();
+  await runtime.dashboard.flight;
+  assert.deepEqual((await getMessages(metrics)).map(card => card.id), [firstCard.id]);
+  assert.match(firstCard.embeds[0].description, /\*\*4\*\* personajes/);
+  assert.equal(tokens, 1);
+});
+
 test('Una conexión atiende dos servidores, conserva sus fichas y los recupera al reiniciar', async t => {
   const first = fixture(0n);
   const second = fixture(1n);
@@ -228,10 +350,10 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
     app.client.guilds.cache.set(server.guild.id, server.guild);
     await app.dispatch(Events.GuildCreate, server.guild);
   }
-  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico']);
+  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard']);
   assert.equal(empty.channels.size, 0);
   for (const server of [a, b]) {
-    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-panel', 'thgm-sync']);
+    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-dashboard', 'thgm-panel', 'thgm-sync']);
   }
 
   async function player(bot, server) {
