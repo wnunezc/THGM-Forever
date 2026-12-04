@@ -79,6 +79,7 @@ Si pasas de la PC al alojamiento, apaga primero la instancia de prueba. Usa la m
 
 ## Instalaciones existentes y recuperación
 
+- Ejecuta `/thgm-diagnostico` en un canal de texto del servidor con **Gestionar canales** y **Gestionar roles**. El informe privado comprueba la configuración, la jerarquía del bot, los permisos de sus canales y de los canales protegidos, y los paneles. Es de solo lectura y puede usarse aunque el registro de personajes esté bloqueado.
 - Para una instalación anterior con los IDs definidos en el entorno, `DISCORD_GUILD_ID` identifica el servidor al que pertenecen esos recursos. El asistente de los demás servidores guarda sus recursos en Discord. [Plantilla de entorno](.env.example)
 - En instalaciones que ya usaron `/thgm-start`, el bot crea los canales internos al arrancar. Copia la configuración y los eventos técnicos a sus destinos antes de reemplazar los mensajes técnicos de `#thgm-commands` con avisos de archivado. Las fichas se consultan con el rol **Reclutadores**.
 - Ante una escritura incierta, revisa los registros del bot y el historial antes de reintentar. Una interrupción entre publicar un panel y guardar su identificador puede dejar un duplicado.

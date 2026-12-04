@@ -42,6 +42,7 @@ flowchart TD
 
 - `src/index.js` y `src/bot.js` conectan el bot a Discord y enrutan eventos por ID de servidor.
 - `src/guild-runtime.js` mantiene los comandos, el asistente, el repositorio y la cola de cada servidor.
+- `src/diagnostics.js` comprueba en modo de solo lectura la instalación, los roles, el acceso a los canales y sus paneles.
 - `src/config.js` valida el catálogo y los IDs manuales de una instalación anterior.
 - `src/domain.js`: funciones puras, validación y formato de apodo.
 - `src/repository.js`: proyección en memoria, índices, transacciones y consultas.
@@ -99,6 +100,7 @@ El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recu
 | A16 | Reiniciar con >100 mensajes | Historial recuperado por paginación |
 | A17 | Usar dos servidores con la misma cuenta y reiniciar el bot | Los comandos, permisos, fichas y sesiones se resuelven solo en el servidor que originó la interacción |
 | A18 | Editar el personaje principal desde **Ver mis personajes** | El bot conserva la ficha original, actualiza el apodo y recupera la edición después de reiniciar |
+| A19 | Ejecutar `/thgm-diagnostico` antes y después de subir un rol de prueba por encima del bot y reiniciarlo | El diagnóstico es privado. Identifica el rol que impide activar la inscripción y sigue disponible durante el bloqueo. |
 
 ## Decisiones explícitas y pendientes
 

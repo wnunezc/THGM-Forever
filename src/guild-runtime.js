@@ -1,4 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { GuildDiagnostics } from './diagnostics.js';
 import { DiscordAdapter } from './discord-adapter.js';
 import { DiscordRepository } from './discord-repository.js';
 import { DiscordSetup } from './setup.js';
@@ -9,9 +10,11 @@ import { SetupUI } from './setup-ui.js';
 import { SyncStatus, UserError } from './domain.js';
 import { userMessage } from './i18n.js';
 
+const diagnosticsCommand = 'thgm-diagnostico';
 const setupCommands = [
   new SlashCommandBuilder().setName('thgm-start').setDescription('Iniciar instalación / Start setup'),
   new SlashCommandBuilder().setName('thgm-configurar').setDescription('Configurar el servidor / Configure server'),
+  new SlashCommandBuilder().setName(diagnosticsCommand).setDescription('Comprobar la configuración del bot / Check bot setup'),
 ].map(command => command.setDefaultMemberPermissions(installerPermissions));
 const registrationNames = ['thgm-panel', 'thgm-sync'];
 
@@ -160,6 +163,13 @@ export class GuildRuntime {
     const registration = command ? registrationNames.includes(interaction.commandName) : interaction.customId?.startsWith('thgm:');
     if (!setup && !registration) return;
     try {
+      if (command && interaction.commandName === diagnosticsCommand) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        await this.installer.actor(interaction.user.id);
+        const diagnostics = new GuildDiagnostics({ guild: this.guild, botId: this.botId, installer: this.installer,
+          registration: this.registration, legacyResources: this.legacyResources, locale: interaction.locale });
+        return await interaction.editReply(await diagnostics.run());
+      }
       if (setup) return await this.setupUI.handle(interaction);
       const current = this.registration;
       if (!current) throw new UserError('Un administrador debe completar /thgm-configurar.');

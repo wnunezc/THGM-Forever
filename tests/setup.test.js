@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { ButtonStyle, ChannelType, Events, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionsBitField, PermissionFlagsBits as Permissions } from 'discord.js';
 import { attachBot } from '../src/bot.js';
 import { DiscordSetup } from '../src/setup.js';
+import { GuildRuntime } from '../src/guild-runtime.js';
 import { SetupUI } from '../src/setup-ui.js';
 import { Installer, installerPermissions, restrictedVisibility } from '../src/installer.js';
 import { loadHostConfig } from '../src/config.js';
@@ -22,6 +23,9 @@ function fixture(index = 0n) {
     roles: { highest: {} },
   };
   const fetch = map => async id => id ? map.get(id) ?? null : map;
+  const messageRows = rows => rows.map(row => ({
+    components: row.toJSON().components.map(component => ({ customId: component.custom_id })),
+  }));
   const guild = {
     id: guildId, name: `Servidor ${index}`, available: true,
     commands: { async create(command) { commands.set(command.name, command); } },
@@ -44,7 +48,17 @@ function fixture(index = 0n) {
         const channel = {
           id: String(nextId++), name: data.name, topic: data.topic, type: data.type ?? ChannelType.GuildText, parentId: data.parent,
           isTextBased: () => true, isSendable: () => true,
-          permissionsFor: user => new PermissionsBitField((user.permissions?.bitfield ?? 0n) | (cache.get(user.id)?.allow.bitfield ?? 0n)),
+          permissionsFor(subject) {
+            const user = typeof subject === 'string' ? roles.get(subject) ?? members.get(subject) : subject;
+            if (!user) return null;
+            const everyone = guild.roles.everyone;
+            let permissions = user.permissions.bitfield | everyone.permissions.bitfield;
+            for (const id of new Set([everyone.id, user.id])) {
+              const entry = cache.get(id);
+              if (entry) permissions = (permissions & ~entry.deny.bitfield) | entry.allow.bitfield;
+            }
+            return new PermissionsBitField(permissions);
+          },
           permissionOverwrites: {
             cache,
             async edit(id, permissions, { type }) {
@@ -76,14 +90,16 @@ function fixture(index = 0n) {
               return new Map(page.map(message => [message.id, message]));
             },
           },
-          async send({ content = '', embeds = [] }) {
+          async send({ content = '', embeds = [], components = [] }) {
             const message = {
               id: String(nextId++), author: { id: botId }, content,
               flags: new MessageFlagsBitField(),
               embeds: embeds.map(embed => embed.toJSON()),
+              components: messageRows(components),
               async edit(update) {
                 if (update.content !== undefined) this.content = update.content;
                 if (update.embeds) this.embeds = update.embeds.map(embed => embed.toJSON());
+                if (update.components) this.components = messageRows(update.components);
               },
             };
             messages.push(message);
@@ -116,6 +132,66 @@ test('El token basta para arrancar y los IDs manuales requieren identificar su s
   assert.equal(loadHostConfig(env).resources, null);
   assert.throws(() => loadHostConfig({ ...env, RULES_CHANNEL_ID: '100000000000000002' }), /REGISTRATION_CHANNEL_ID/);
   assert.throws(() => loadHostConfig({ ...env, DISCORD_GUILD_ID: '', RULES_CHANNEL_ID: '100000000000000002' }), /requieren DISCORD_GUILD_ID/);
+});
+
+test('El diagnóstico privado comprueba permisos y paneles incluso tras un arranque incompleto', async t => {
+  const f = fixture();
+  const installer = new Installer(f.guild, f.botId);
+  const member = f.createMember();
+  const guest = f.createMember(0n);
+  const { channel, state } = await installer.start(member.id);
+  const chat = await f.guild.channels.create({ name: 'chat' });
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const plan = await installer.prepare(channel, state, member, {
+    guildName: 'Tártaro', language: 'es', installLanguage: 'es', placements, selected: [chat.id],
+  });
+  const resources = await installer.apply(channel, state, member, plan);
+  const host = loadHostConfig({ DISCORD_TOKEN: 'fixture' });
+  const runtime = new GuildRuntime(f.guild, f.botId, host.defaults);
+  t.after(() => { if (!runtime.closed) return runtime.close(); });
+  await runtime.initialize();
+
+  async function diagnose(active, actor = member) {
+    let answer;
+    await active.handleInteraction({
+      guildId: f.guild.id, user: actor.user, commandName: 'thgm-diagnostico', isChatInputCommand: () => true,
+      async deferReply(payload) {
+        assert.equal(payload.flags, MessageFlags.Ephemeral);
+        this.deferred = true;
+      },
+      async editReply(payload) { answer = payload.content; },
+    });
+    return answer;
+  }
+  const messages = async () => Promise.all([...f.channels.values()].map(async item =>
+    [...(await item.messages.fetch({})).values()].map(({ id, content, components }) => [id, content, components])));
+  const before = await messages();
+  const healthy = await diagnose(runtime);
+  assert.match(healthy, /Todas las comprobaciones del bot pasaron/);
+  assert.match(healthy, /✅ Canales protegidos · 1\/1/);
+  assert.match(healthy, /✅ Panel de inscripción/);
+  assert.match(await diagnose(runtime, guest), /Necesitas Gestionar canales y Gestionar roles/);
+  assert.deepEqual(await messages(), before);
+
+  chat.permissionOverwrites.cache.get(resources.accessRole).allow.remove(Permissions.SendMessages);
+  const registrationChannel = f.channels.get(resources.registrationChannel);
+  const panelId = runtime.registration.repo.panel(f.guild.id, 'registration');
+  (await registrationChannel.messages.fetch(panelId)).components = [];
+  const drift = await diagnose(runtime);
+  assert.match(drift, /El rol de acceso necesita ver y escribir/);
+  assert.match(drift, /Falta el panel vigente o sus botones/);
+
+  const role = f.roles.get(resources.accessRole);
+  role.name = 'Tartaro';
+  role.comparePositionTo = () => 1;
+  await runtime.close();
+  const restarted = new GuildRuntime(f.guild, f.botId, host.defaults);
+  t.after(() => restarted.close());
+  await restarted.initialize();
+  assert.equal(restarted.registration, undefined);
+  const blocked = await diagnose(restarted);
+  assert.match(blocked, /Rol no gestionable.*Tartaro.*Coloca THGM Forever BOT por encima/);
+  assert.match(blocked, /❌ Registro de personajes/);
 });
 
 test('Una conexión atiende dos servidores, conserva sus fichas y los recupera al reiniciar', async t => {
@@ -151,10 +227,10 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
     app.client.guilds.cache.set(server.guild.id, server.guild);
     await app.dispatch(Events.GuildCreate, server.guild);
   }
-  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar']);
+  assert.deepEqual([...empty.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico']);
   assert.equal(empty.channels.size, 0);
   for (const server of [a, b]) {
-    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-panel', 'thgm-sync']);
+    assert.deepEqual([...server.commands.keys()], ['thgm-start', 'thgm-configurar', 'thgm-diagnostico', 'thgm-panel', 'thgm-sync']);
   }
 
   async function player(bot, server) {

@@ -212,3 +212,9 @@ Reintentos de apodo por jerarquía del 3 de diciembre de 2026
 - npm.cmd run check pasó. npm.cmd test ejecutó 48 pruebas y todas pasaron.
 - Se reprodujo el bloqueo local de Discord.js para una cuenta fuera de la jerarquía del bot. El registro y los roles se conservaron y dos ejecuciones de la cola evitaron reintentar el apodo. Un fallo temporal siguió pendiente y se recuperó al restablecer la operación.
 - Queda pendiente confirmar la desaparición de los avisos repetidos en los registros de Northflank.
+
+Diagnóstico de la configuración del 3 de diciembre de 2026
+
+- npm.cmd run check y docker compose config --quiet pasaron. npm.cmd test ejecutó 49 pruebas y todas pasaron.
+- Los dobles de Discord comprobaron la respuesta privada, el rechazo de un usuario sin permisos, la ausencia de escrituras, la escritura revocada en un canal protegido, un panel sin botones y el diagnóstico de un rol por encima del bot con la inscripción inactiva.
+- Queda pendiente ejecutar el comando en Discord real.

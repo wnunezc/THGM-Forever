@@ -64,12 +64,17 @@ export class DiscordAdapter {
   }
 
   async validateRole(id) {
-    const role = await this.guild.roles.fetch(id, { force: true });
+    const role = id ? await this.guild.roles.fetch(id, { force: true }) : null;
     const me = this.guild.members.me;
-    if (!role || id === this.guild.id || role.managed || !me || role.comparePositionTo(me.roles.highest) >= 0) {
+    if (!role) throw new Error(`Rol no gestionable: ${id ?? 'sin ID'}. Falta el rol guardado.`);
+    if (id === this.guild.id || role.managed || !me) {
       throw new Error(`Rol no gestionable: ${id}. Revisa la jerarquía del bot.`);
     }
+    if (role.comparePositionTo(me.roles.highest) >= 0) {
+      throw new Error(`Rol no gestionable: ${role.name} (${id}). Coloca THGM Forever BOT por encima de este rol.`);
+    }
     if (role.permissions.any(elevatedPermissions)) throw new Error(`El rol de acceso ${id} tiene permisos elevados.`);
+    return role;
   }
 
   async validate() {
