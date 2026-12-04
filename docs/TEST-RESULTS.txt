@@ -235,3 +235,8 @@ Acceso al canal de métricas del 3 de diciembre de 2026
 
 - Pasaron la validación de sintaxis y las 51 pruebas. La integración simuló `Missing Access` y un canal sin Adjuntar archivos. Las dos respuestas privadas nombraron el canal y los permisos pendientes antes de consultar Blizzard. Al restaurar el acceso, la misma prueba publicó la tarjeta.
 - Queda pendiente repetir `/thgm-dashboard` en Tártaro para confirmar el permiso que Discord rechaza allí.
+
+Etiquetas del dashboard del 3 de diciembre de 2026
+
+- La captura de Discord mostró 127 personajes, 4 de nivel 60 y un gráfico sin texto. El render ahora carga DejaVu Sans desde los archivos del contenedor y resuelve la familia sans-serif de forma explícita.
+- Pasaron las 52 pruebas en Windows y la prueba de render en Linux. Se inspeccionó un PNG de muestra con encabezados, etiquetas, cantidades y porcentajes. Se comprobaron los límites de los rangos y el nivel promedio en la tarjeta. Queda pendiente ver el PNG actualizado en Discord.
