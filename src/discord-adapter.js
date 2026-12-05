@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ChannelType, EmbedBuilder, OverwriteType, PermissionFlagsBits as Permissions } from 'discord.js';
 import { botMessages } from './discord-history.js';
-import { catalogLabel } from './i18n.js';
+import { catalogLabel, combatRolesLabel } from './i18n.js';
 
 export const botChannelPermissions = [
   Permissions.ViewChannel, Permissions.SendMessages, Permissions.EmbedLinks, Permissions.ReadMessageHistory,
@@ -133,7 +133,8 @@ export class DiscordAdapter {
       .setDescription(english ? `Discord member <@${row.user}>` : `Miembro de Discord <@${row.user}>`)
       .addFields(
         { name: english ? 'Race / class' : 'Raza / clase', value: `${label(row.race)} / ${label(row.class_name)}`, inline: true },
-        { name: english ? 'Combat role' : 'Función', value: label(row.combat_role), inline: true },
+        { name: english ? 'Combat roles' : 'Funciones', inline: true,
+          value: combatRolesLabel(this.config.language, row.combat_role, row.secondary_combat_role) },
         { name: english ? 'Professions' : 'Profesiones', value: professions || (english ? 'None' : 'Ninguna') },
       )
       .setFooter({ text: english ? `Record #${row.id}` : `Registro #${row.id}` })

@@ -43,9 +43,19 @@ export function nickname(base, character) {
   if (!prefix.trim()) throw new UserError('El apodo no deja espacio para el nombre de Discord.');
   return prefix.trimEnd() + suffix;
 }
+export function validateCombatRoles(catalog, className, roles) {
+  if (!Array.isArray(roles) || roles.length < 1 || roles.length > 2 || new Set(roles).size !== roles.length) {
+    throw new UserError('Selecciona una o dos funciones distintas.');
+  }
+  const available = catalog.roles[className];
+  if (roles.some(role => !available?.includes(role))) throw new UserError('Función no válida para la clase.');
+}
+
 export function validateSelection(catalog, faction, draft) {
   if (!Object.hasOwn(catalog.races[faction] ?? {}, draft.race) || !catalog.races[faction][draft.race].includes(draft.className)) throw new UserError('Combinación de raza y clase no válida.');
-  if (!catalog.roles[draft.className]?.includes(draft.combatRole)) throw new UserError('Función no válida para la clase.');
+  const roles = [draft.combatRole];
+  if (draft.secondaryCombatRole != null) roles.push(draft.secondaryCombatRole);
+  validateCombatRoles(catalog, draft.className, roles);
   const p = draft.professions ?? [];
   if (!Array.isArray(p) || p.length > 2 || new Set(p).size !== p.length || p.some(v => !catalog.professions.includes(v))) throw new UserError('Selecciona hasta dos profesiones distintas.');
 }

@@ -71,12 +71,14 @@ Eventos versionados en mensajes del canal privado: accept, add, edit, main, repo
 
 El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recuperación, las fichas anteriores empiezan en revisión 0 y los avisos históricos se asocian a esa revisión. Cada edición aumenta la revisión y vuelve a poner su ficha en la cola. Una confirmación de aviso de una revisión anterior mantiene pendiente la ficha nueva. Para recuperar un historial que ya contiene ediciones se requiere una versión que lea el evento `edit`.
 
+Los eventos `add` y `edit` conservan `combatRole` y admiten `secondaryCombatRole` como campo opcional. Al recuperar el historial, las fichas sin ese campo se cargan con una sola función. Una edición con una sola selección también deja vacía la segunda función. La proyección SQLite se reconstruye con el esquema nuevo y los mensajes históricos siguen en su formato original.
+
 El dashboard consulta el listado de una hermandad de WoW Forever por región e identificador. La lista se reduce a recuentos por clase y nivel para la tarjeta. El estado `THGM-DASHBOARD/1` de `#thgm-config` conserva la hermandad verificada, la región, el canal y el ID del mensaje. Se consulta cada 15 minutos. La vista previa valida la identidad y los permisos antes de aplicar el modo de solo lectura al canal seleccionado. [Listado de WoW Forever](https://blizzard.pinta.land/forever/characters-and-guilds/#guilds) · [Edición de mensajes y adjuntos](https://docs.discord.com/developers/resources/message#edit-message)
 
 ## Flujo de pasarela
 
 1. Leer las seis normas publicadas por el bot y pulsar **Aceptar reglas**. El bot asigna la etiqueta, habilita el canal de inscripción y devuelve una confirmación privada con el botón **Ir a inscripción**.
-2. Registrar personaje: raza → clase → función → profesiones opcionales → modal de nombre/apellido → vista previa → confirmar.
+2. Registrar personaje. Elige la raza, la clase, una o dos funciones distintas del catálogo de esa clase y las profesiones opcionales. Completa el formulario de nombre y confirma la vista previa.
 3. Guardar evento en Discord antes de aplicar roles; asignar etiqueta registrada y rol técnico cuando hay ambas condiciones; modificar apodo del principal.
 4. En una instalación anterior con canal de avisos configurado, publicar el aviso a reclutadores y reintentar si falla.
 5. Reclutadores realizan validación en juego manual. No se asigna rango de miembro del juego.
@@ -109,6 +111,7 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 | A21 | Ejecutar `/thgm-dashboard`, revisar la hermandad, confirmar, reiniciar y esperar un ciclo de 15 minutos | Se mantiene el ID de la tarjeta al editarla. Una cuenta normal puede verla y el canal de conversación de prueba mantiene la escritura. |
 | A22 | Abrir `/thgm-desinstalar revertir` en una instalación anterior con cambios posteriores y revisar el plan | La vista previa identifica los canales con permisos recuperables y los conflictos. Si hay cero cambios recuperables, solo se muestra el informe. |
 | A23 | En el servidor de pruebas, confirmar la reversión, reiniciar y confirmar `/thgm-desinstalar retirar` | Se restauran solo los permisos verificables, el bot sigue suspendido después de reiniciar y sale únicamente del servidor de pruebas. El historial se conserva. |
+| A24 | Editar una ficha con una sola función, añadir una segunda, reiniciar y editarla para volver a una sola | Las opciones corresponden a la clase. Las selecciones se recuperan tras reiniciar y la ficha conserva su ID al añadir o quitar la segunda función. |
 
 ## Decisiones explícitas y pendientes
 

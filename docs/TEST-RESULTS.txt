@@ -263,3 +263,8 @@ Reversión por permiso
 - La vista previa en Discord clasificó 17 canales para revisión manual y 2 como ya restaurados. La comparación exigía que coincidiera el canal completo.
 - Pasaron la validación de sintaxis y las 56 pruebas. Los dobles verificaron que una modificación posterior en otro permiso o rol se conserva, que un tercer valor queda pendiente y que un cambio posterior a la vista previa bloquea la edición del canal. También verificaron los nombres en el informe adjunto y la ausencia de confirmación cuando no hay cambios verificables.
 - Queda pendiente revisar la nueva vista previa en la instalación real.
+
+Doble especialización del 5 de diciembre de 2026
+
+- Pasaron la validación de sintaxis y las 58 pruebas. Se comprobó el rechazo de funciones repetidas o incompatibles con la clase.
+- Los dobles verificaron la inscripción con dos funciones, la edición de una ficha de una sola función, la visualización en español e inglés, el mantenimiento del ID de la ficha publicada y el historial recuperado al reiniciar. Una ficha histórica pudo volver a una sola función después de haber tenido dos. Queda pendiente la comprobación en Discord real.

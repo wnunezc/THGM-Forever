@@ -6,7 +6,7 @@ export class Repository {
     this.db = new DatabaseSync(':memory:');
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS members(guild TEXT NOT NULL,user TEXT NOT NULL,base TEXT NOT NULL,accepted_at TEXT,PRIMARY KEY(guild,user));
-      CREATE TABLE IF NOT EXISTS characters(id INTEGER PRIMARY KEY,guild TEXT NOT NULL,user TEXT NOT NULL,name TEXT NOT NULL,name_key TEXT NOT NULL,race TEXT NOT NULL,class_name TEXT NOT NULL,combat_role TEXT NOT NULL,professions TEXT NOT NULL,is_main INTEGER NOT NULL,created_at TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,UNIQUE(guild,name_key),FOREIGN KEY(guild,user) REFERENCES members(guild,user));
+      CREATE TABLE IF NOT EXISTS characters(id INTEGER PRIMARY KEY,guild TEXT NOT NULL,user TEXT NOT NULL,name TEXT NOT NULL,name_key TEXT NOT NULL,race TEXT NOT NULL,class_name TEXT NOT NULL,combat_role TEXT NOT NULL,secondary_combat_role TEXT,professions TEXT NOT NULL,is_main INTEGER NOT NULL,created_at TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,UNIQUE(guild,name_key),FOREIGN KEY(guild,user) REFERENCES members(guild,user));
       CREATE UNIQUE INDEX IF NOT EXISTS one_main ON characters(guild,user) WHERE is_main=1;
       CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,character_id INTEGER NOT NULL UNIQUE REFERENCES characters(id),sent_at TEXT);
       CREATE TABLE IF NOT EXISTS sync_queue(guild TEXT NOT NULL,user TEXT NOT NULL,PRIMARY KEY(guild,user));
@@ -31,9 +31,9 @@ export class Repository {
   editCharacter(guild, user, id, draft, revision) {
     return this.transaction(() => {
       this.validateEdit(guild, user, id, draft, revision);
-      this.db.prepare(`UPDATE characters SET name=?, name_key=?, race=?, class_name=?, combat_role=?, professions=?, revision=revision+1
+      this.db.prepare(`UPDATE characters SET name=?, name_key=?, race=?, class_name=?, combat_role=?, secondary_combat_role=?, professions=?, revision=revision+1
         WHERE guild=? AND user=? AND id=?`).run(draft.name, draft.key, draft.race, draft.className, draft.combatRole,
-        JSON.stringify(draft.professions), guild, user, id);
+        draft.secondaryCombatRole ?? null, JSON.stringify(draft.professions), guild, user, id);
       this.db.prepare('UPDATE outbox SET sent_at=NULL WHERE character_id=?').run(id);
       this.queue(guild, user);
     });
@@ -47,9 +47,9 @@ export class Repository {
         this.db.prepare('UPDATE members SET base=? WHERE guild=? AND user=?').run(nicknameBase(base, draft.name), guild, user);
       }
       const result = this.db.prepare(`INSERT INTO characters(
-        guild,user,name,name_key,race,class_name,combat_role,professions,is_main,created_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(guild, user, draft.name, draft.key, draft.race, draft.className, draft.combatRole,
-        JSON.stringify(draft.professions), Number(first), at);
+        guild,user,name,name_key,race,class_name,combat_role,secondary_combat_role,professions,is_main,created_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(guild, user, draft.name, draft.key, draft.race, draft.className, draft.combatRole,
+        draft.secondaryCombatRole ?? null, JSON.stringify(draft.professions), Number(first), at);
       const id = Number(result.lastInsertRowid);
       this.db.prepare('INSERT INTO outbox(character_id) VALUES(?)').run(id);
       this.queue(guild, user);

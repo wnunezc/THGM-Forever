@@ -19,12 +19,12 @@ export class RegistrationService {
     validateSelection(this.config.catalog, this.config.faction, draft);
     const name = characterName(first, last);
     const key = nameKey(name);
-    const { race, className, combatRole, professions, characterId } = draft;
+    const { race, className, combatRole, secondaryCombatRole, professions, characterId } = draft;
     const { base, isMain, revision } = this.registrationState(member, characterId);
     if (revision !== draft.revision) throw new UserError('El personaje cambió. Vuelve a abrirlo desde Ver mis personajes.');
     const duplicate = this.repo.find(this.config.guildId, key);
     if (duplicate && duplicate.id !== characterId) throw new UserError('El personaje ya está registrado.');
-    return { race, className, combatRole, professions: [...(professions ?? [])], name, key, base, isMain,
+    return { race, className, combatRole, secondaryCombatRole, professions: [...(professions ?? [])], name, key, base, isMain,
       characterId, revision, preview: nickname(base, name) };
   }
 

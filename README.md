@@ -67,7 +67,9 @@ Para habilitar escritura en canales protegidos con una versión anterior, selecc
 3. Registra un personaje de prueba. Comprueba el apodo y el acceso a los canales que elegiste proteger.
 4. Reinicia el bot y verifica **Ver mis personajes**. Vuelve a abrir `/thgm-configurar` y verifica que reconoce los recursos existentes. [Pruebas de aceptación](docs/PROJECT.md#pruebas-de-aceptación-pendientes-en-discord-real)
 
-Para modificar un personaje, abre **Ver mis personajes → Editar personaje**. Selecciona tu ficha, cambia los datos que necesites y pulsa **Continuar → Confirmar**. El bot actualiza la ficha publicada y sincroniza el apodo si es tu personaje principal.
+En **Funciones de combate**, elige una o dos de las opciones que ofrece la clase entre **DPS**, **Sanador** y **Tanque**.
+
+Para modificar un personaje, abre **Ver mis personajes → Editar personaje**. Selecciona tu ficha, cambia las funciones o los demás datos y pulsa **Continuar**, envía el formulario con el nombre y pulsa **Confirmar**. El bot actualiza el mismo mensaje de ficha y sincroniza el apodo si es tu personaje principal.
 
 ## 3. Mantener el bot funcionando desde un alojamiento
 

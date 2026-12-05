@@ -64,6 +64,37 @@ test('Una edición rechaza otros dueños y vistas viejas, y se recupera desde lo
   assert.equal(restored.pendingReports('g').find(record => record.id === id).revision, 1);
 });
 
+test('El historial anterior conserva la función y admite añadir y quitar la segunda en la misma ficha', async t => {
+  const storage = channel();
+  const original = { ...d, race: 'No-muerto', className: 'Paladín' };
+  await storage.send({ content: 'THGM-JOURNAL/1\n' + JSON.stringify({
+    seq: 1, op: 'add', args: ['g', 'u', 'Jugador', original, '2026-12-03T21:44:25.000Z'],
+  }) });
+
+  const open = async () => {
+    const repo = new DiscordRepository(() => storage, 'bot');
+    t.after(() => repo.close());
+    await repo.restore();
+    return repo;
+  };
+  const first = await open();
+  const previous = first.list('g', 'u')[0];
+  assert.equal(previous.combat_role, 'DPS');
+  assert.equal(previous.secondary_combat_role, null);
+  await first.editCharacter('g', 'u', previous.id, { ...original, secondaryCombatRole: 'Sanador' }, 0);
+
+  const dual = await open();
+  assert.equal(dual.character('g', 'u', previous.id).secondary_combat_role, 'Sanador');
+  await dual.editCharacter('g', 'u', previous.id, { ...original, combatRole: 'Sanador' }, 1);
+
+  const restored = await open();
+  const [updated] = restored.list('g', 'u');
+  assert.equal(updated.id, previous.id);
+  assert.equal(updated.created_at, previous.created_at);
+  assert.equal(updated.combat_role, 'Sanador');
+  assert.equal(updated.secondary_combat_role, null);
+});
+
 test('La validación previa del canal permite reintentar sin perder secuencia', async t => {
   const ch = channel();
   let available = false;

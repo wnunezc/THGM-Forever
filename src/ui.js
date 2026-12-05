@@ -1,12 +1,12 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, channelLink, escapeMarkdown } from 'discord.js';
-import { guildNameLimit, SyncStatus, UserError } from './domain.js';
-import { catalogLabel } from './i18n.js';
+import { guildNameLimit, SyncStatus, UserError, validateCombatRoles } from './domain.js';
+import { catalogLabel, combatRolesLabel } from './i18n.js';
 import { guildRules } from './rules.js';
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const button=(id,label,style=ButtonStyle.Primary,disabled=false)=>new ButtonBuilder().setCustomId(`thgm:${id}`).setLabel(label).setStyle(style).setDisabled(disabled);
-const select = (id, label, values, current, optional, display) => row(new StringSelectMenuBuilder()
-  .setCustomId(`thgm:${id}`).setPlaceholder(label).setMinValues(optional ? 0 : 1)
-  .setMaxValues(optional ? Math.min(2, values.length) : 1)
+const select = (id, label, values, current, display, { min = 1, max = 1 } = {}) => row(new StringSelectMenuBuilder()
+  .setCustomId(`thgm:${id}`).setPlaceholder(label).setMinValues(min)
+  .setMaxValues(Math.min(max, values.length))
   .addOptions(values.map(value => ({ label: display(value), value, default: current.includes(value) }))));
 const embed=(title,description)=>new EmbedBuilder().setColor(0xB43C35).setTitle(title).setDescription(description);
 const ephemeral=MessageFlags.Ephemeral;
@@ -14,6 +14,7 @@ export class RegistrationUI {
   constructor(config,repo,service,discord){Object.assign(this,{config,repo,service,discord});this.drafts=new Map();this.publication=Promise.resolve();}
   t(es, en) { return this.config.language === 'en' ? en : es; }
   label(value) { return catalogLabel(this.config.language, value); }
+  combatRoles(first, second) { return combatRolesLabel(this.config.language, first, second); }
 
   syncNotice(status) {
     if (status === SyncStatus.NicknameBlocked) {
@@ -100,18 +101,21 @@ export class RegistrationUI {
     const display = value => this.label(value);
     const race = this.t('Raza', 'Race');
     const charClass = this.t('Clase', 'Class');
-    const role = this.t('Función de combate', 'Combat role');
-    const components = [select('race', race, Object.keys(catalog.races[faction]), [draft.race], false, display)];
-    if (draft.race) components.push(select('class', charClass, catalog.races[faction][draft.race], [draft.className], false, display));
-    if (draft.className) components.push(select('role', role, catalog.roles[draft.className], [draft.combatRole], false, display));
+    const role = this.t('Funciones de combate', 'Combat roles');
+    const availableRoles = catalog.roles[draft.className];
+    const components = [select('race', race, Object.keys(catalog.races[faction]), [draft.race], display)];
+    if (draft.race) components.push(select('class', charClass, catalog.races[faction][draft.race], [draft.className], display));
+    if (availableRoles) components.push(select('role', role, availableRoles,
+      [draft.combatRole, draft.secondaryCombatRole], display, { max: 2 }));
     if (draft.combatRole && catalog.professions.length) components.push(select('prof',
-      this.t('Profesiones (opcional, hasta 2)', 'Professions (optional, up to 2)'), catalog.professions, draft.professions, true, display));
+      this.t('Profesiones (opcional, hasta 2)', 'Professions (optional, up to 2)'), catalog.professions, draft.professions, display, { min: 0, max: 2 }));
     components.push(row(button('continue', this.t('Continuar', 'Continue'), ButtonStyle.Primary, !draft.combatRole),
       button('cancel', this.t('Cancelar', 'Cancel'), ButtonStyle.Secondary)));
     const description = [
       `**${escapeMarkdown(guildName)} · ${display(faction)}**`, `${race}: ${display(draft.race) || '—'}`,
-      `${charClass}: ${display(draft.className) || '—'}`, `${role}: ${display(draft.combatRole) || '—'}`,
+      `${charClass}: ${display(draft.className) || '—'}`, `${role}: ${this.combatRoles(draft.combatRole, draft.secondaryCombatRole) || '—'}`,
       this.t('Profesiones', 'Professions') + ': ' + this.professions(draft.professions), '',
+      ...(availableRoles?.length > 1 ? [this.t('Elige una o dos funciones de combate.', 'Choose one or two combat roles.')] : []),
       draft.combatRole ? this.t('Pulsa Continuar para escribir el nombre.', 'Select Continue to enter the name.')
         : this.t('Completa las opciones en orden.', 'Complete the options in order.'),
     ].join('\n');
@@ -138,7 +142,8 @@ export class RegistrationUI {
   confirmation(d, id) {
     const fields = [
       [this.t('Personaje', 'Character'), d.name], [this.t('Raza', 'Race'), this.label(d.race)],
-      [this.t('Clase', 'Class'), this.label(d.className)], [this.t('Función', 'Role'), this.label(d.combatRole)],
+      [this.t('Clase', 'Class'), this.label(d.className)],
+      [this.t('Funciones', 'Roles'), this.combatRoles(d.combatRole, d.secondaryCombatRole)],
       [this.t('Profesiones', 'Professions'), this.professions(d.professions)],
       [this.t('Estado', 'Status'), d.isMain ? this.t('Principal', 'Main') : this.t('Secundario', 'Alt')],
       [this.t('Apodo', 'Nickname'), d.isMain ? escapeMarkdown(d.preview)
@@ -163,7 +168,7 @@ export class RegistrationUI {
     if (items.length) {
       const options = items.map(character => ({
         label: character.name, value: String(character.id), description: character.is_main
-          ? this.t('Principal', 'Main') : `${this.label(character.class_name)} · ${this.label(character.combat_role)}`,
+          ? this.t('Principal', 'Main') : `${this.label(character.class_name)} · ${this.combatRoles(character.combat_role, character.secondary_combat_role)}`,
       }));
       components.push(
         row(new StringSelectMenuBuilder().setCustomId('thgm:edit')
@@ -177,7 +182,7 @@ export class RegistrationUI {
       button(`page:${page + 1}`, this.t('Siguiente', 'Next'), ButtonStyle.Secondary, page + 1 >= pages),
       button('start', this.t('Registrar otro', 'Register another'), ButtonStyle.Success)));
     const description = items.length ? items.map(character =>
-      `${character.is_main ? '⭐' : '•'} **${character.name}** — ${this.label(character.race)}, ${this.label(character.class_name)}, ${this.label(character.combat_role)}\n`
+      `${character.is_main ? '⭐' : '•'} **${character.name}** — ${this.label(character.race)}, ${this.label(character.class_name)}, ${this.combatRoles(character.combat_role, character.secondary_combat_role)}\n`
         + this.t('Profesiones', 'Professions') + ': ' + this.professions(JSON.parse(character.professions))
     ).join('\n\n') + '\n\n' + this.t('Página', 'Page') + ` ${page + 1}/${pages}`
       : this.t('Aún no tienes personajes registrados.', 'You have no registered characters yet.');
@@ -219,14 +224,15 @@ export class RegistrationUI {
       }
       if (!member.roles.cache.has(this.config.rulesRole)) throw new UserError('Primero debes aceptar las reglas.');
       if (this.drafts.get(key)?.busy) throw new UserError('El registro se está procesando. Espera un momento.');
-      const draft = { race: null, className: null, combatRole: null, professions: [], expires: Date.now() + 15 * 60000 };
+      const draft = { race: null, className: null, combatRole: null, secondaryCombatRole: null, professions: [], expires: Date.now() + 15 * 60000 };
       if (action === 'edit') {
         const characterId = Number(interaction.values?.[0]);
         if (!Number.isSafeInteger(characterId) || characterId <= 0) throw new UserError('Personaje no encontrado.');
         const character = this.repo.character(this.config.guildId, user, characterId);
         if (!character) throw new UserError('Personaje no encontrado.');
         Object.assign(draft, { characterId, revision: character.revision, name: character.name, race: character.race,
-          className: character.class_name, combatRole: character.combat_role, professions: JSON.parse(character.professions) });
+          className: character.class_name, combatRole: character.combat_role, secondaryCombatRole: character.secondary_combat_role,
+          professions: JSON.parse(character.professions) });
       }
       this.drafts.set(key, draft);
       const message = await interaction.editReply(this.wizard(draft));
@@ -321,13 +327,15 @@ export class RegistrationUI {
     const [value] = values;
     if (action === 'race') {
       if (!Object.hasOwn(races, value)) throw new UserError('Raza inválida.');
-      Object.assign(draft, { race: value, className: null, combatRole: null, professions: [] });
+      Object.assign(draft, { race: value, className: null, combatRole: null, secondaryCombatRole: null, professions: [] });
     } else if (action === 'class') {
       if (!races[draft.race]?.includes(value)) throw new UserError('Clase inválida.');
-      Object.assign(draft, { className: value, combatRole: null, professions: [] });
+      Object.assign(draft, { className: value, combatRole: null, secondaryCombatRole: null, professions: [] });
     } else if (action === 'role') {
-      if (!catalog.roles[draft.className]?.includes(value)) throw new UserError('Función inválida.');
-      draft.combatRole = value;
+      validateCombatRoles(catalog, draft.className, values);
+      const first = values.includes(draft.combatRole) ? draft.combatRole : value;
+      draft.combatRole = first;
+      draft.secondaryCombatRole = values.find(role => role !== first) ?? null;
     } else {
       if (values.length > 2 || new Set(values).size !== values.length || values.some(item => !catalog.professions.includes(item))) {
         throw new UserError('Profesiones inválidas.');

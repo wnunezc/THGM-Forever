@@ -4,8 +4,8 @@ import { botMessages } from './discord-history.js';
 const PREFIX='THGM-JOURNAL/1\n';
 const COMMANDS_PREFIX = 'THGM-OPERATIONS/1\n';
 const archivePrefix = storage => `THGM-JOURNAL/1 ${storage.id}\n`;
-const characterData = ({ name, key, race, className, combatRole, professions }) =>
-  ({ name, key, race, className, combatRole, professions });
+const characterData = ({ name, key, race, className, combatRole, secondaryCombatRole, professions }) =>
+  ({ name, key, race, className, combatRole, professions, secondaryCombatRole: secondaryCombatRole ?? undefined });
 /** Append-only Discord journal; SQLite is only a disposable in-memory projection.
  * Single writer. A failed write stops mutations until restart to avoid ambiguous commits.
  */

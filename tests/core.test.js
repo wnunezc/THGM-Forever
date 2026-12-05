@@ -22,6 +22,13 @@ test('El apodo quita solo las repeticiones finales del personaje registrado', ()
 });
 test('AND de permisos, cuatro combinaciones',()=>{for(const a of [false,true])for(const b of [false,true])assert.equal(accessState(a,b),a&&b);});
 test('Catálogo dependiente y límite de profesiones',()=>{validateSelection(catalog,'Horda',draft);assert.throws(()=>validateSelection(catalog,'Horda',{...draft,className:'Paladín'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,combatRole:'Tanque'}));assert.throws(()=>validateSelection(catalog,'Horda',{...draft,professions:['Alquimia','Alquimia']}));});
+
+test('La doble especialización requiere dos funciones distintas y disponibles para la clase', () => {
+  const paladin = { ...draft, race: 'No-muerto', className: 'Paladín' };
+  validateSelection(catalog, 'Horda', { ...paladin, secondaryCombatRole: 'Sanador' });
+  assert.throws(() => validateSelection(catalog, 'Horda', { ...paladin, secondaryCombatRole: 'DPS' }), /funciones distintas/);
+  assert.throws(() => validateSelection(catalog, 'Horda', { ...draft, secondaryCombatRole: 'Tanque' }), /no válida para la clase/);
+});
 test('El catálogo incluye las combinaciones nuevas de Forever y distingue la facción del Cielonato', () => {
   const additions = [
     ['Horda', 'Orco', 'Mago'], ['Horda', 'Trol', 'Brujo'], ['Horda', 'No-muerto', 'Paladín'],

@@ -6,6 +6,7 @@ Nombre del personaje demasiado largo para el apodo de Discord (máximo 32 caract
 El apodo no deja espacio para el nombre de Discord.|The nickname leaves no room for the Discord display name.
 Combinación de raza y clase no válida.|Invalid race and class combination.
 Función no válida para la clase.|Invalid combat role for that class.
+Selecciona una o dos funciones distintas.|Select one or two distinct combat roles.
 Selecciona hasta dos profesiones distintas.|Select up to two different professions.
 El personaje ya está registrado.|This character is already registered.
 El personaje ya está registrado en este servidor.|This character is already registered in this server.
@@ -88,4 +89,8 @@ const catalogEnglish = {
 
 export function catalogLabel(language, value) {
   return language === 'en' ? catalogEnglish[value] ?? value : value;
+}
+
+export function combatRolesLabel(language, first, second) {
+  return [first, second].filter(Boolean).map(role => catalogLabel(language, role)).join(' / ');
 }
