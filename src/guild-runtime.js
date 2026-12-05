@@ -258,7 +258,8 @@ export class GuildRuntime {
     const user = interaction.options.getUser('usuario') ?? interaction.options.getUser('user', true);
     repo.queue(config.guildId, user.id);
     const status = await service.locked(user.id, () => service.reconcile(user.id));
-    const message = status === SyncStatus.NicknameBlocked ? ui.t('✅ Roles reconciliados.', '✅ Roles reconciled.')
+    const message = [SyncStatus.NicknameBlocked, SyncStatus.NicknamePreserved].includes(status)
+      ? ui.t('✅ Roles reconciliados.', '✅ Roles reconciled.')
       : ui.t('✅ Roles y apodo reconciliados.', '✅ Roles and nickname reconciled.');
     return interaction.editReply(message + ui.syncNotice(status));
   }
@@ -267,12 +268,19 @@ export class GuildRuntime {
     if (this.closed || this.suspended || !this.registration || member.user.bot) return;
     const registration = this.registration;
     const { config, repo, service } = registration;
-    const changed = [config.rulesRole, config.registeredRole, config.accessRole]
+    const rolesChanged = [config.rulesRole, config.registeredRole, config.accessRole]
       .some(id => old.roles.cache.has(id) !== member.roles.cache.has(id));
-    if (!changed) return;
-    repo.queue(config.guildId, member.id);
-    return this.run(registration.pending, () => service.locked(member.id, () => service.reconcile(member.id)))
-      .catch(error => this.report('Cambio de roles', error));
+    const { id, nickname } = member;
+    const nicknameChanged = old.nickname !== nickname;
+    if (!rolesChanged && !nicknameChanged) return;
+    return this.run(registration.pending, async () => {
+      const profileChanged = nicknameChanged && await service.nicknameChanged(id, nickname);
+      if (rolesChanged) {
+        repo.queue(config.guildId, id);
+        await service.locked(id, () => service.reconcile(id));
+      }
+      if (profileChanged) await service.flush();
+    }).catch(error => this.report('Cambio de apodo o roles', error));
   }
 
   memberAdded(member) {

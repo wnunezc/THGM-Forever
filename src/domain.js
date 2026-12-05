@@ -1,7 +1,9 @@
 /** Pure domain rules. No Discord or database dependency. */
 export class UserError extends Error {}
 
-export const SyncStatus = Object.freeze({ Complete: 'complete', NicknameBlocked: 'nickname-blocked', Pending: 'pending' });
+export const SyncStatus = Object.freeze({
+  Complete: 'complete', NicknameBlocked: 'nickname-blocked', NicknamePreserved: 'nickname-preserved', Pending: 'pending',
+});
 
 export const guildNameLimit = 100;
 export function cleanGuildName(value) {

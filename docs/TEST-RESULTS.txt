@@ -268,3 +268,8 @@ Doble especialización del 5 de diciembre de 2026
 
 - Pasaron la validación de sintaxis y las 58 pruebas. Se comprobó el rechazo de funciones repetidas o incompatibles con la clase.
 - Los dobles verificaron la inscripción con dos funciones, la edición de una ficha de una sola función, la visualización en español e inglés, el mantenimiento del ID de la ficha publicada y el historial recuperado al reiniciar. Una ficha histórica pudo volver a una sola función después de haber tenido dos. Queda pendiente la comprobación en Discord real.
+
+Apodos personalizados del 5 de diciembre de 2026
+
+- Pasaron la validación de sintaxis y las 59 pruebas. Se verificó que el apodo generado por THGM no se guarda como personalizado, que una notificación antigua se omite y que un cambio manual se guarda una vez.
+- Se comprobó la actualización de las fichas de todos los personajes del miembro, la conservación del apodo al cambiar de principal o al borrarlo, el ID del mensaje publicado, el aislamiento entre servidores y la recuperación del nombre base después de reiniciar. Queda pendiente la comprobación en Discord real.

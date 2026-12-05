@@ -5,7 +5,7 @@ export class Repository {
   constructor() {
     this.db = new DatabaseSync(':memory:');
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS members(guild TEXT NOT NULL,user TEXT NOT NULL,base TEXT NOT NULL,accepted_at TEXT,PRIMARY KEY(guild,user));
+      CREATE TABLE IF NOT EXISTS members(guild TEXT NOT NULL,user TEXT NOT NULL,base TEXT NOT NULL,accepted_at TEXT,manual_display_name TEXT,PRIMARY KEY(guild,user));
       CREATE TABLE IF NOT EXISTS characters(id INTEGER PRIMARY KEY,guild TEXT NOT NULL,user TEXT NOT NULL,name TEXT NOT NULL,name_key TEXT NOT NULL,race TEXT NOT NULL,class_name TEXT NOT NULL,combat_role TEXT NOT NULL,secondary_combat_role TEXT,professions TEXT NOT NULL,is_main INTEGER NOT NULL,created_at TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,UNIQUE(guild,name_key),FOREIGN KEY(guild,user) REFERENCES members(guild,user));
       CREATE UNIQUE INDEX IF NOT EXISTS one_main ON characters(guild,user) WHERE is_main=1;
       CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY,character_id INTEGER NOT NULL UNIQUE REFERENCES characters(id),sent_at TEXT);
@@ -19,7 +19,19 @@ export class Repository {
   list(g,u){return this.db.prepare('SELECT * FROM characters WHERE guild=? AND user=? ORDER BY is_main DESC,id').all(g,u);}
   find(g,key){return this.db.prepare('SELECT * FROM characters WHERE guild=? AND name_key=?').get(g,key);}
   character(guild, user, id) {
-    return this.db.prepare('SELECT * FROM characters WHERE guild=? AND user=? AND id=?').get(guild, user, id);
+    return this.db.prepare(`SELECT c.*, m.base FROM characters c JOIN members m USING (guild, user)
+      WHERE c.guild=? AND c.user=? AND c.id=?`).get(guild, user, id);
+  }
+
+  setMemberProfile(guild, user, base, displayName) {
+    return this.transaction(() => {
+      const result = this.db.prepare('UPDATE members SET base=?, manual_display_name=? WHERE guild=? AND user=?')
+        .run(base, displayName, guild, user);
+      if (!result.changes) throw new Error('Perfil de personaje ausente en el historial.');
+      this.db.prepare('UPDATE characters SET revision=revision+1 WHERE guild=? AND user=?').run(guild, user);
+      this.db.prepare('UPDATE outbox SET sent_at=NULL WHERE character_id IN (SELECT id FROM characters WHERE guild=? AND user=?)')
+        .run(guild, user);
+    });
   }
   validateEdit(guild, user, id, draft, revision) {
     const character = this.character(guild, user, id);
@@ -61,7 +73,11 @@ export class Repository {
   knownUsers(g){return this.db.prepare('SELECT user FROM members WHERE guild=?').all(g);}
   pendingSync(g){return this.db.prepare('SELECT user FROM sync_queue WHERE guild=?').all(g);}
   synced(g,u){this.db.prepare('DELETE FROM sync_queue WHERE guild=? AND user=?').run(g,u);}
-  pendingReports(g){return this.db.prepare('SELECT o.id AS outbox_id,c.* FROM outbox o JOIN characters c ON c.id=o.character_id WHERE o.sent_at IS NULL AND c.guild=? ORDER BY o.id LIMIT 20').all(g);}
+  pendingReports(guild) {
+    return this.db.prepare(`SELECT o.id AS outbox_id, c.*, m.base FROM outbox o
+      JOIN characters c ON c.id=o.character_id JOIN members m ON m.guild=c.guild AND m.user=c.user
+      WHERE o.sent_at IS NULL AND c.guild=? ORDER BY o.id LIMIT 20`).all(guild);
+  }
   reported(id, at = new Date().toISOString(), revision = 0) {
     this.db.prepare(`UPDATE outbox SET sent_at=? WHERE id=?
       AND EXISTS (SELECT 1 FROM characters WHERE id=outbox.character_id AND revision=?)`).run(at, id, revision);

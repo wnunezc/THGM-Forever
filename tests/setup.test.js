@@ -675,6 +675,21 @@ test('Una conexión atiende dos servidores, conserva sus fichas y los recupera a
   const cards = [...(await records.messages.fetch({ limit: 100 })).values()];
   assert.deepEqual(cards.map(message => [message.id, message.embeds[0].title]), [[oldCard.id, 'Zorro Dorado']]);
   assert.equal(cards[0].embeds[0].fields.find(field => field.name === 'Funciones').value, 'DPS / Sanador');
+
+  const active = await start([a, b]);
+  const previousProfile = { ...a.member };
+  a.member.displayName = a.member.nickname = 'Alias personal';
+  await active.dispatch(Events.GuildMemberUpdate, previousProfile, a.member);
+  await active.stop();
+  const restartedProfile = await start([a, b]);
+  assert.match((await (await player(restartedProfile, a)).list()).embeds[0].toJSON().description, /Zorro Dorado/);
+  await restartedProfile.stop();
+  assert.equal(a.member.nickname, 'Alias personal');
+  const updatedCards = [...(await records.messages.fetch({ limit: 100 })).values()];
+  assert.deepEqual(updatedCards.map(message => message.id), [oldCard.id]);
+  assert.equal(updatedCards[0].embeds[0].fields.find(field => field.name === 'Nombre base').value, 'Alias personal');
+  const otherCards = [...(await b.channels.get(b.resources.storageChannel).messages.fetch({ limit: 100 })).values()];
+  assert.ok(otherCards.every(message => message.embeds[0].fields.find(field => field.name === 'Base name').value === 'Jugador'));
 });
 
 test('El asistente crea la pasarela, conserva la privacidad y reanuda sin duplicar', async () => {

@@ -73,6 +73,8 @@ El evento `edit` conserva el ID y la fecha original de la ficha. Durante la recu
 
 Los eventos `add` y `edit` conservan `combatRole` y admiten `secondaryCombatRole` como campo opcional. Al recuperar el historial, las fichas sin ese campo se cargan con una sola función. Una edición con una sola selección también deja vacía la segunda función. La proyección SQLite se reconstruye con el esquema nuevo y los mensajes históricos siguen en su formato original.
 
+El evento `profile` guarda el nombre base y el último nombre visible observado en un perfil personalizado. Incrementa la revisión y vuelve a poner en cola las fichas de esa cuenta en el mismo servidor. Así, un aviso anterior no confirma una ficha desactualizada. La versión nueva lee los eventos históricos sin migrar los mensajes existentes. Una vez guardado un evento `profile`, la recuperación requiere una versión que lo reconozca.
+
 El dashboard consulta el listado de una hermandad de WoW Forever por región e identificador. La lista se reduce a recuentos por clase y nivel para la tarjeta. El estado `THGM-DASHBOARD/1` de `#thgm-config` conserva la hermandad verificada, la región, el canal y el ID del mensaje. Se consulta cada 15 minutos. La vista previa valida la identidad y los permisos antes de aplicar el modo de solo lectura al canal seleccionado. [Listado de WoW Forever](https://blizzard.pinta.land/forever/characters-and-guilds/#guilds) · [Edición de mensajes y adjuntos](https://docs.discord.com/developers/resources/message#edit-message)
 
 ## Flujo de pasarela
@@ -112,6 +114,7 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 | A22 | Abrir `/thgm-desinstalar revertir` en una instalación anterior con cambios posteriores y revisar el plan | La vista previa identifica los canales con permisos recuperables y los conflictos. Si hay cero cambios recuperables, solo se muestra el informe. |
 | A23 | En el servidor de pruebas, confirmar la reversión, reiniciar y confirmar `/thgm-desinstalar retirar` | Se restauran solo los permisos verificables, el bot sigue suspendido después de reiniciar y sale únicamente del servidor de pruebas. El historial se conserva. |
 | A24 | Editar una ficha con una sola función, añadir una segunda, reiniciar y editarla para volver a una sola | Las opciones corresponden a la clase. Las selecciones se recuperan tras reiniciar y la ficha conserva su ID al añadir o quitar la segunda función. |
+| A25 | Con dos personajes registrados, cambiar el apodo desde el perfil del servidor y reiniciar el bot | El apodo personalizado persiste y ambas fichas muestran el nombre base nuevo en sus mensajes originales. La misma cuenta en otro servidor conserva sus datos. |
 
 ## Decisiones explícitas y pendientes
 

@@ -197,7 +197,9 @@ test('Convierte los registros existentes y reanuda sin duplicar tras una interru
   assert.equal(commands.rows.length, 1);
   assert.equal(legacyMessage.content, '');
   assert.equal(legacyMessage.embeds[0].title, d.name);
-  assert.equal(legacyMessage.embeds[0].fields[0].value, 'Orc / Warlock');
+  const fields = legacyMessage.embeds[0].fields;
+  assert.equal(fields.find(field => field.name === 'Race / class').value, 'Orc / Warlock');
+  assert.equal(fields.find(field => field.name === 'Base name').value, 'Jugador');
   await adapter.report(restored.pendingReports('g')[0]);
   assert.equal(storage.rows.length, 1);
 

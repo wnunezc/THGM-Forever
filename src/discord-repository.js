@@ -96,6 +96,7 @@ export class DiscordRepository extends Repository {
       case 'accept': return super.accept(...args);
       case 'add': return super.add(...args);
       case 'edit': return super.editCharacter(...args);
+      case 'profile': return super.setMemberProfile(...args);
       case 'main': return super.setMain(...args);
       case 'reported': return super.reported(...args);
       case 'panel': return super.savePanel(...args);
@@ -132,6 +133,9 @@ export class DiscordRepository extends Repository {
   editCharacter(guild, user, id, draft, revision) {
     return this.commit('edit', [guild, user, id, characterData(draft), revision],
       () => this.validateEdit(guild, user, id, draft, revision));
+  }
+  setMemberProfile(guild, user, base, displayName) {
+    return this.commit('profile', [guild, user, base, displayName]);
   }
   setMain(g,u,id){return this.commit('main',[g,u,id],()=>{if(!this.list(g,u).some(c=>c.id===id))throw new Error('Personaje no encontrado.');});}
   reported(id, at = new Date().toISOString(), revision = 0) { return this.commit('reported', [id, at, revision]); }

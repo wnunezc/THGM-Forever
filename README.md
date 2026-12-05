@@ -71,6 +71,8 @@ En **Funciones de combate**, elige una o dos de las opciones que ofrece la clase
 
 Para modificar un personaje, abre **Ver mis personajes → Editar personaje**. Selecciona tu ficha, cambia las funciones o los demás datos y pulsa **Continuar**, envía el formulario con el nombre y pulsa **Confirmar**. El bot actualiza el mismo mensaje de ficha y sincroniza el apodo si es tu personaje principal.
 
+Si cambias tu apodo desde **Editar perfil del servidor** mientras el bot está conectado, THGM conserva el apodo personalizado y actualiza **Nombre base** en todas tus fichas de ese servidor. Si el apodo termina con el nombre de tu personaje principal entre paréntesis, la ficha guarda el nombre base sin ese sufijo. Si borras el apodo, se conserva el nombre para mostrar que muestra Discord en ese servidor.
+
 ## 3. Mantener el bot funcionando desde un alojamiento
 
 El alojamiento obtiene el código de GitHub y mantiene una sola instancia conectada a todos los servidores donde está instalada la aplicación. Usa la receta incluida en `Dockerfile` o instala las dependencias con `npm ci` y configura `node src/index.js` como proceso continuo con Node.js 22.13+. Define `DISCORD_TOKEN` en el alojamiento. Con Docker Compose, colócalo en el `.env` del alojamiento y ejecuta `docker compose up --build -d`.

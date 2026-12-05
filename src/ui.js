@@ -17,6 +17,9 @@ export class RegistrationUI {
   combatRoles(first, second) { return combatRolesLabel(this.config.language, first, second); }
 
   syncNotice(status) {
+    if (status === SyncStatus.NicknamePreserved) {
+      return this.t(' Se conservó el apodo personalizado.', ' The custom nickname was kept.');
+    }
     if (status === SyncStatus.NicknameBlocked) {
       return this.t(' Discord impide cambiar el apodo de esta cuenta por la jerarquía del servidor.',
         ' Discord prevents changing this account’s nickname because of the server hierarchy.');
@@ -146,11 +149,13 @@ export class RegistrationUI {
       [this.t('Funciones', 'Roles'), this.combatRoles(d.combatRole, d.secondaryCombatRole)],
       [this.t('Profesiones', 'Professions'), this.professions(d.professions)],
       [this.t('Estado', 'Status'), d.isMain ? this.t('Principal', 'Main') : this.t('Secundario', 'Alt')],
-      [this.t('Apodo', 'Nickname'), d.isMain ? escapeMarkdown(d.preview)
+      [this.t('Apodo', 'Nickname'), d.isMain || d.manualNickname ? escapeMarkdown(d.preview)
         : this.t('Sin cambio (puedes elegirlo como principal)', 'Unchanged (you can select it as your main)')],
     ];
-    const information = this.t('Al confirmar autorizas el cambio de apodo si corresponde. El registro no acredita titularidad ni pertenencia a la Guild.',
-      'By confirming, you authorize a nickname change if applicable. Registration does not verify ownership or guild membership.');
+    const information = (d.manualNickname
+      ? this.t('Tu apodo personalizado se conserva.', 'Your custom nickname is kept.')
+      : this.t('Al confirmar autorizas el cambio de apodo si corresponde.', 'By confirming, you authorize a nickname change if applicable.'))
+      + ' ' + this.t('El registro no acredita titularidad ni pertenencia a la Guild.', 'Registration does not verify ownership or guild membership.');
     const description = fields.map(([name, value]) => `**${name}:** ${value}`).join('\n') + '\n\n' + information;
     const title = d.characterId === undefined ? this.t('Confirma el registro', 'Confirm registration')
       : this.t('Confirma los cambios', 'Confirm changes');

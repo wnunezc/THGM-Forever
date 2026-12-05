@@ -87,6 +87,41 @@ test('Un fallo temporal al actualizar el apodo conserva el reintento', async t =
 test('Retirar reglas revoca acceso; reaceptar recupera acceso',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));m.roles.cache.delete('rules');await f.service.reconcile(m.id);assert.ok(!m.roles.cache.has('access'));await f.service.accept(m);assert.ok(m.roles.cache.has('access'));});
 test('Duplicados insensibles a mayúsculas y dueño independiente',async t=>{const f=fixture(t);const a=f.user('a'),b=f.user('b');await f.service.accept(a);await f.service.accept(b);const d=await f.service.preview(a,draft,'Guld','Anm');const d2=await f.service.preview(b,draft,'guld','anm');await f.service.register(a,d);await assert.rejects(f.service.register(b,d2),/registrado/);assert.equal(f.repo.list('guild','b').length,0);});
 test('Alt no altera apodo hasta elegirlo principal; no se acumulan sufijos',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));await f.service.register(m,await f.service.preview(m,draft,'Thrall','Doom'));assert.equal(m.nickname,'Walter (Guld Anm)');const alt=f.repo.list('guild','u')[1];await f.service.main(m.id,alt.id);assert.equal(m.nickname,'Walter (Thrall Doom)');assert.equal(f.repo.list('guild','u').filter(x=>x.is_main).length,1);await assert.rejects(f.service.main('otro',alt.id));});
+
+test('Un apodo manual actualiza todas las fichas y se conserva al cambiar de personaje principal', async t => {
+  const f = fixture(t);
+  const member = f.user('u');
+  await f.service.accept(member);
+  await f.service.register(member, await f.service.preview(member, draft, 'Guld', 'Anm'));
+  await f.service.register(member, await f.service.preview(member, draft, 'Thrall', 'Doom'));
+  await f.service.flush();
+  const automatic = member.nickname;
+  assert.equal(await f.service.nicknameChanged(member.id, automatic), false);
+
+  member.displayName = member.nickname = 'Nuevo (Guld Anm)';
+  assert.equal(await f.service.nicknameChanged(member.id, automatic), false);
+  assert.equal(await f.service.nicknameChanged(member.id, member.nickname), true);
+  assert.equal(await f.service.nicknameChanged(member.id, member.nickname), false);
+  const records = f.repo.pendingReports('guild');
+  assert.equal(records.length, 2);
+  assert.ok(records.every(row => row.base === 'Nuevo' && row.revision === 1));
+  f.repo.reported(records[0].outbox_id, undefined, 0);
+  assert.equal(f.repo.pendingReports('guild').length, 2);
+
+  const secondary = f.repo.list('guild', member.id).find(row => !row.is_main);
+  await f.service.main(member.id, secondary.id);
+  assert.equal(member.nickname, 'Nuevo (Guld Anm)');
+  assert.equal(f.repo.member('guild', member.id).base, 'Nuevo');
+  await f.service.flush();
+  assert.deepEqual(f.reports.slice(-2).map(([row]) => row.base), ['Nuevo', 'Nuevo']);
+
+  member.nickname = null;
+  member.displayName = 'Nombre global';
+  assert.equal(await f.service.nicknameChanged(member.id, member.nickname), true);
+  assert.equal(await f.service.reconcile(member.id), SyncStatus.NicknamePreserved);
+  assert.equal(member.nickname, null);
+  assert.equal(f.repo.member('guild', member.id).base, 'Nombre global');
+});
 test('Cola recupera notificación fallida',async t=>{const f=fixture(t);const m=f.user('u');await f.service.accept(m);await f.service.register(m,await f.service.preview(m,draft,'Guld','Anm'));f.fail(true);await f.service.flush();assert.equal(f.repo.pendingReports('guild').length,1);f.fail(false);await f.service.flush();assert.equal(f.repo.pendingReports('guild').length,0);});
 test('La cola reintenta guardar un aviso enviado sin enviarlo de nuevo', async t => {
   const f = fixture(t);
