@@ -7,6 +7,8 @@ import { BlizzardClient } from '../src/blizzard.js';
 import { dashboardOverwrites } from '../src/dashboard.js';
 import { saveDashboard } from '../src/dashboard-state.js';
 import { DiscordSetup } from '../src/setup.js';
+import { DiscordCombatRoles } from '../src/discord-combat-roles.js';
+import { DiscordRepository } from '../src/discord-repository.js';
 import { GuildRuntime } from '../src/guild-runtime.js';
 import { SetupUI } from '../src/setup-ui.js';
 import { Installer, installerPermissions, permissionSignature, restrictedVisibility } from '../src/installer.js';
@@ -39,12 +41,15 @@ function fixture(index = 0n) {
       botRoleFor: () => null,
       everyone: { id: guildId, permissions: new PermissionsBitField(Permissions.ViewChannel) },
       async create(data) {
-        const role = { id: String(nextId++), name: data.name, permissions: new PermissionsBitField(data.permissions), comparePositionTo: () => -1 };
+        const role = { id: String(nextId++), name: data.name, mentionable: data.mentionable ?? false,
+          editable: true, permissions: new PermissionsBitField(data.permissions), comparePositionTo: () => -1,
+          async edit({ name, mentionable }) { Object.assign(this, { name, mentionable }); return this; } };
         roles.set(role.id, role);
         return role;
       },
     },
     channels: {
+      cache: channels,
       fetch: fetch(channels),
       async create(data) {
         const cache = new Map();
@@ -131,6 +136,94 @@ function fixture(index = 0n) {
   }
   return { guild, me, roles, channels, commands, botId, createMember, setup: new DiscordSetup(guild, botId) };
 }
+
+test('Recupera la creación de roles de combate y conserva un rol ajeno del mismo nombre', async () => {
+  const f = fixture();
+  const existing = await f.guild.roles.create({ name: 'DPS', permissions: [Permissions.ManageChannels] });
+  const channel = await f.guild.channels.create({ name: 'estado' });
+  const create = f.guild.roles.create;
+  f.guild.roles.create = async data => {
+    await create(data);
+    throw new Error('Respuesta perdida al crear el rol');
+  };
+  const errors = [];
+  const first = new DiscordCombatRoles(f.guild, f.botId, async () => channel, (_action, error) => errors.push(error.message));
+  assert.equal(await first.initialize(), false);
+  assert.equal(f.roles.size, 2);
+  assert.match(errors[0], /Respuesta perdida/);
+
+  f.guild.roles.create = create;
+  const recovered = new DiscordCombatRoles(f.guild, f.botId, async () => channel, (_action, error) => errors.push(error.message));
+  assert.equal(await recovered.initialize(), true);
+  assert.equal(f.roles.size, 4);
+  assert.deepEqual(recovered.ids.map(id => f.roles.get(id).name), ['DPS · THGM', 'Tanque', 'Sanador']);
+  const decorative = recovered.ids.map(id => f.roles.get(id));
+  assert.ok(decorative.every(role => role.permissions.bitfield === 0n && role.mentionable));
+  assert.equal(existing.mentionable, false);
+  assert.ok(existing.permissions.has(Permissions.ManageChannels));
+
+  const member = f.createMember();
+  const tank = decorative[1];
+  await f.guild.channels.create({ name: 'restringido', permissionOverwrites: [
+    { id: tank.id, type: OverwriteType.Role, allow: [Permissions.ViewChannel] },
+  ] });
+  await recovered.reconcile(member, [{ combat_role: 'DPS', secondary_combat_role: 'Tanque' }]);
+  assert.deepEqual([...member.roles.cache], [decorative[0].id]);
+  assert.match(errors[1], /Tanque tiene permisos/);
+});
+
+test('El arranque aplica los roles a fichas existentes y los recalcula al editar personajes', async t => {
+  const f = fixture();
+  const member = f.createMember();
+  const installer = new Installer(f.guild, f.botId);
+  const { channel, state } = await installer.start(member.id);
+  const placements = Object.fromEntries(['rulesChannel', 'registrationChannel', 'storageChannel'].map(key => [key, { parent: null }]));
+  const plan = await installer.prepare(channel, state, member, {
+    guildName: 'Hermandad existente', language: 'es', installLanguage: 'es', placements, selected: [],
+  });
+  const config = await installer.apply(channel, state, member, plan);
+  const repo = new DiscordRepository(() => f.channels.get(config.storageChannel), f.botId, () => f.channels.get(config.databaseChannel));
+  const character = { race: 'No-muerto', className: 'Paladín', professions: [], combatRole: 'DPS' };
+  const primary = await repo.add(f.guild.id, member.id, 'Jugador', {
+    ...character, name: 'Zorro Verde', key: 'zorro verde',
+  });
+  const alt = await repo.add(f.guild.id, member.id, 'Jugador', {
+    ...character, name: 'Nube Azul', key: 'nube azul', combatRole: 'Tanque', secondaryCombatRole: 'Sanador',
+  });
+  repo.close();
+  assert.equal(f.roles.size, 5);
+
+  const { guildName, faction, catalog } = loadHostConfig({ DISCORD_TOKEN: 'fixture' });
+  const activate = async () => {
+    const runtime = new GuildRuntime(f.guild, f.botId, { guildName, faction, catalog }, null);
+    t.after(async () => { if (!runtime.closed) await runtime.close(); });
+    await runtime.initialize();
+    await runtime.registration.service.flush();
+    return runtime;
+  };
+  const runtime = await activate();
+  const { service } = runtime.registration;
+  const [dps, tank, healer] = service.combatRoles.ids;
+  const has = id => member.roles.cache.has(id);
+  assert.ok([dps, tank, healer].every(has));
+  await member.roles.add(config.rulesRole);
+  await service.register(member, await service.preview(member, {
+    ...character, secondaryCombatRole: 'Sanador', characterId: primary, revision: 0,
+  }, 'Zorro', 'Verde'));
+  await service.register(member, await service.preview(member, {
+    ...character, combatRole: 'Tanque', characterId: alt, revision: 0,
+  }, 'Nube', 'Azul'));
+  assert.ok(has(healer));
+  await service.register(member, await service.preview(member, { ...character, characterId: primary, revision: 1 }, 'Zorro', 'Verde'));
+  assert.equal(has(healer), false);
+  assert.ok([dps, tank].every(has));
+  await runtime.close();
+
+  const restarted = await activate();
+  assert.equal(f.roles.size, 8);
+  assert.deepEqual(restarted.registration.service.combatRoles.ids, [dps, tank, healer]);
+  assert.deepEqual([has(dps), has(tank), has(healer)], [true, true, false]);
+});
 
 test('El token basta para arrancar y los IDs manuales requieren identificar su servidor', () => {
   const env = { DISCORD_TOKEN: 'fixture', DISCORD_GUILD_ID: '100000000000000001' };

@@ -75,6 +75,8 @@ Los eventos `add` y `edit` conservan `combatRole` y admiten `secondaryCombatRole
 
 El evento `profile` guarda el nombre base y el último nombre visible observado en un perfil personalizado. Incrementa la revisión y vuelve a poner en cola las fichas de esa cuenta en el mismo servidor. Así, un aviso anterior no confirma una ficha desactualizada. La versión nueva lee los eventos históricos sin migrar los mensajes existentes. Una vez guardado un evento `profile`, la recuperación requiere una versión que lo reconozca.
 
+El bot guarda los IDs de los roles decorativos por servidor como mensajes `THGM-COMBAT-ROLES/1` en el canal privado de configuración o en el almacenamiento privado de las instalaciones anteriores. Guarda un identificador temporal antes de crear un rol para que el proceso pueda retomarse tras una interrupción. Cada sincronización calcula todas las funciones distintas de las fichas de ese miembro. Si un rol administrado por THGM se usa para conceder o denegar permisos, el bot omite sus asignaciones hasta que vuelva a ser decorativo.
+
 El dashboard consulta el listado de una hermandad de WoW Forever por región e identificador. La lista se reduce a recuentos por clase y nivel para la tarjeta. El estado `THGM-DASHBOARD/1` de `#thgm-config` conserva la hermandad verificada, la región, el canal y el ID del mensaje. Se consulta cada 15 minutos. La vista previa valida la identidad y los permisos antes de aplicar el modo de solo lectura al canal seleccionado. [Listado de WoW Forever](https://blizzard.pinta.land/forever/characters-and-guilds/#guilds) · [Edición de mensajes y adjuntos](https://docs.discord.com/developers/resources/message#edit-message)
 
 ## Flujo de pasarela
@@ -90,7 +92,7 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 
 | Caso | Acción | Esperado |
 |---|---|---|
-| A01 | Ejecutar `/thgm-start` y confirmar `/thgm-configurar` dentro de `#thgm-commands` | Orden correcto, autorización del instalador, hasta 4 canales y 5 roles incluidos los del instalador, 2 paneles e idioma elegido. Una segunda ejecución y un reinicio conservan los recursos. |
+| A01 | Ejecutar `/thgm-start` y confirmar `/thgm-configurar` dentro de `#thgm-commands` | Orden correcto, autorización del instalador, roles de la pasarela y de combate, 2 paneles e idioma elegido. Una segunda ejecución y un reinicio conservan los recursos. |
 | A02 | Cuenta normal sin roles | Solo normas/públicos previstos |
 | A03 | Aceptar y pulsar **Ir a inscripción** | Se asigna el rol, el botón abre el canal configurado y los canales protegidos siguen ocultos |
 | A04 | Orco/Brujo/DPS y nombre de dos partes | Menús/confirmación privados y correctos |
@@ -115,6 +117,7 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 | A23 | En el servidor de pruebas, confirmar la reversión, reiniciar y confirmar `/thgm-desinstalar retirar` | Se restauran solo los permisos verificables, el bot sigue suspendido después de reiniciar y sale únicamente del servidor de pruebas. El historial se conserva. |
 | A24 | Editar una ficha con una sola función, añadir una segunda, reiniciar y editarla para volver a una sola | Las opciones corresponden a la clase. Las selecciones se recuperan tras reiniciar y la ficha conserva su ID al añadir o quitar la segunda función. |
 | A25 | Con dos personajes registrados, cambiar el apodo desde el perfil del servidor y reiniciar el bot | El apodo personalizado persiste y ambas fichas muestran el nombre base nuevo en sus mensajes originales. La misma cuenta en otro servidor conserva sus datos. |
+| A26 | Arrancar con fichas existentes de un jugador que combina DPS, Tanque y Sanador. Quitar Sanador de todas sus fichas | Los tres roles decorativos están disponibles para menciones. Se retira solo Sanador cuando desaparece de todas las fichas. Una segunda ejecución conserva los IDs de los roles. |
 
 ## Decisiones explícitas y pendientes
 
@@ -122,4 +125,4 @@ El dashboard consulta el listado de una hermandad de WoW Forever por región e i
 - Botón en lugar de reacción para aceptar reglas. Capturas originales usan reacción. Se usa el nombre visible actual, no se pregunta nombre base. Identidad y facción configurables, sin inventar IDs.
 - El rol técnico representa la condición de aceptar reglas y registrar un personaje. Tras confirmación, el asistente aplica permisos explícitos únicamente en los canales gestionados. El bot rechaza Administrador. Retirar reglas revoca el acceso. Retirar la etiqueta de personaje conserva el registro y la reconciliación restaura la etiqueta.
 - El catálogo incluye Cielonato y las seis combinaciones nuevas de Forever. Las funciones y profesiones siguen pendientes de validación en el cliente. El bot registra clase y función en la ficha, y la Guild verifica la titularidad.
-- Tras validar la pasarela, quedan pendientes la revisión de reclutadores, la eliminación de registros, la política de retención y privacidad, los roles opcionales de clase y función, la migración de registros anteriores y las copias de seguridad y recuperación. El escalado requiere autorización si incorpora servicios adicionales.
+- Tras validar la pasarela, quedan pendientes la revisión de reclutadores, la eliminación de registros, la política de retención y privacidad, los roles opcionales de clase, la migración de registros anteriores y las copias de seguridad y recuperación. El escalado requiere autorización si incorpora servicios adicionales.

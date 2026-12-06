@@ -273,3 +273,8 @@ Apodos personalizados del 5 de diciembre de 2026
 
 - Pasaron la validación de sintaxis y las 59 pruebas. Se verificó que el apodo generado por THGM no se guarda como personalizado, que una notificación antigua se omite y que un cambio manual se guarda una vez.
 - Se comprobó la actualización de las fichas de todos los personajes del miembro, la conservación del apodo al cambiar de principal o al borrarlo, el ID del mensaje publicado, el aislamiento entre servidores y la recuperación del nombre base después de reiniciar. Queda pendiente la comprobación en Discord real.
+
+Roles decorativos de combate del 5 de diciembre de 2026
+
+- Pasaron la validación de sintaxis y las 61 pruebas. La integración cargó registros anteriores y aplicó los tres roles a partir de un personaje principal y otro secundario con doble especialización. La edición quitó un rol solo después de retirar la función de todas las fichas del jugador.
+- Se comprobó la reanudación después de perder la respuesta de creación, la conservación de un rol ajeno del mismo nombre, la reutilización de los IDs tras reiniciar y el bloqueo de asignación de un rol con permisos de canal. Queda pendiente la prueba de asignación y mención en Discord real.

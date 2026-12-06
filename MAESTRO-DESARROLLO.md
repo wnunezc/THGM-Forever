@@ -13,6 +13,7 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Actualización del reglamento | La plantilla bilingüe indica que los addons son opcionales, enlaza Tártaro y Overlord Forever y pide registrar el personaje. La prueba conserva el ID del panel al actualizarlo. Queda pendiente verificar la edición en Discord. |
 | Registro privado, edición, apodo y fichas para reclutadores | La captura del laboratorio mostró un registro guardado. Las pruebas con dobles cubren la edición por el propietario, la actualización de la ficha y la corrección de apodos duplicados al recuperar el historial. Queda pendiente verificar la edición y el apodo en Discord. |
 | Doble especialización | La inscripción y la edición aceptan hasta dos funciones del catálogo de clase. Las pruebas verifican la recuperación del historial anterior, la eliminación de la segunda función al editar y la actualización de la misma ficha. Queda pendiente comprobarlo en Discord. |
+| Roles decorativos de combate | La sincronización aplica DPS, Tanque y Sanador según todas las fichas del miembro. Las pruebas cubren registros existentes, edición, colisiones de nombres y recuperación de la creación. Queda pendiente comprobar las menciones y asignaciones en Discord real. |
 | Apodo personalizado por servidor | El bot conserva los cambios manuales que detecta en Discord y actualiza el nombre base en las fichas de esa cuenta. Pasaron las pruebas de recuperación y aislamiento. Queda pendiente probarlo en Discord real. |
 | Persistencia y recuperación del historial | La creación de los canales internos y el traslado reanudable de configuración y registros se verificaron con dobles. La recuperación en Discord queda pendiente. |
 | Varios servidores con una instancia | Probado con dos servidores simulados, la misma cuenta, registros simultáneos y recuperación tras reiniciar. Queda pendiente la comprobación en dos servidores reales. |
@@ -21,7 +22,7 @@ THGM Forever da soporte a un servidor de Discord para jugadores de WoW Forever. 
 | Dashboard de la hermandad | Las capturas de Tártaro confirmaron la lectura de Blizzard y el PNG con etiquetas, y mostraron publicaciones periódicas duplicadas. La prueba reproduce el duplicado sin metadatos del adjunto y comprueba que se edita el mensaje guardado. Queda pendiente confirmar un ciclo nuevo en Discord. |
 | Catálogo de raza, clase, función y profesiones | Las nuevas combinaciones de raza y clase de Forever se contrastaron con Blizzard. Las funciones y profesiones quedan pendientes de comprobar en el cliente del juego. |
 
-El proyecto usa `discord.js 14.28.1`, `undici 6.29.1` y `@resvg/resvg-js 2.6.2` mediante [package-lock.json](package-lock.json). Pasaron 59 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
+El proyecto usa `discord.js 14.28.1`, `undici 6.29.1` y `@resvg/resvg-js 2.6.2` mediante [package-lock.json](package-lock.json). Pasaron 61 pruebas automatizadas en Node.js `22.23.5`. Consulta el [registro de pruebas](docs/TEST-RESULTS.txt).
 
 ## Prioridad vigente
 

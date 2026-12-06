@@ -1,8 +1,8 @@
 import { nickname, nicknameBase, characterName, nameKey, validateSelection, accessState, SyncStatus, UserError } from './domain.js';
 /** Use cases. Discord adapter, storage and roster are injected. */
 export class RegistrationService {
-  constructor(config, repo, discord, roster) {
-    Object.assign(this, { config, repo, discord, roster });
+  constructor(config, repo, discord, roster, combatRoles) {
+    Object.assign(this, { config, repo, discord, roster, combatRoles });
     this.locks = new Map();
     this.flushing = null;
     this.sentReports = new Map();
@@ -108,7 +108,8 @@ export class RegistrationService {
     let status = SyncStatus.Complete;
     if (member) {
       const stored = this.repo.member(guildId, user);
-      const main = this.repo.list(guildId, user).find(character => character.is_main);
+      const characters = this.repo.list(guildId, user);
+      const main = characters.find(character => character.is_main);
       const accepted = member.roles.cache.has(rulesRole);
       await this.discord.setAccess(member, accessState(accepted, Boolean(main)), Boolean(main));
       if (main && stored?.manual_display_name != null) {
@@ -120,6 +121,7 @@ export class RegistrationService {
         if (updated === false) status = SyncStatus.NicknameBlocked;
         else this.automaticNicknames.set(user, desired);
       }
+      await this.combatRoles?.reconcile(member, characters);
     }
     this.repo.synced(guildId, user);
     return status;
@@ -130,6 +132,9 @@ export class RegistrationService {
   }
   async flushPending() {
     const guild = this.config.guildId;
+    if (await this.combatRoles?.initialize()) {
+      for (const { user } of this.repo.knownUsers(guild)) this.repo.queue(guild, user);
+    }
     for (const { user } of this.repo.pendingSync(guild)) {
       try {
         await this.locked(user, () => this.reconcile(user));

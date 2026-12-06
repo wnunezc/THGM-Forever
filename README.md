@@ -69,6 +69,8 @@ Para habilitar escritura en canales protegidos con una versión anterior, selecc
 
 En **Funciones de combate**, elige una o dos de las opciones que ofrece la clase entre **DPS**, **Sanador** y **Tanque**.
 
+Al arrancar, THGM crea los roles mencionables **DPS**, **Tanque** y **Sanador**. Asigna a cada miembro todas las funciones de sus personajes registrados, incluida la segunda especialización, y recalcula sus roles cuando edita una ficha. Los perfiles existentes se sincronizan automáticamente. Los roles son decorativos y empiezan sin permisos adicionales. Si el nombre ya está ocupado, THGM usa un nombre propio como `DPS · THGM`. [Roles de Discord](https://docs.discord.com/developers/topics/permissions#role-object)
+
 Para modificar un personaje, abre **Ver mis personajes → Editar personaje**. Selecciona tu ficha, cambia las funciones o los demás datos y pulsa **Continuar**, envía el formulario con el nombre y pulsa **Confirmar**. El bot actualiza el mismo mensaje de ficha y sincroniza el apodo si es tu personaje principal.
 
 Si cambias tu apodo desde **Editar perfil del servidor** mientras el bot está conectado, THGM conserva el apodo personalizado y actualiza **Nombre base** en todas tus fichas de ese servidor. Si el apodo termina con el nombre de tu personaje principal entre paréntesis, la ficha guarda el nombre base sin ese sufijo. Si borras el apodo, se conserva el nombre para mostrar que muestra Discord en ese servidor.

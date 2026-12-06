@@ -2,6 +2,7 @@ import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 import { GuildDiagnostics } from './diagnostics.js';
 import { dashboardCommand, dashboardCommandName, dashboardControl, GuildDashboard } from './dashboard.js';
 import { DiscordAdapter } from './discord-adapter.js';
+import { DiscordCombatRoles } from './discord-combat-roles.js';
 import { DiscordRepository } from './discord-repository.js';
 import { DiscordSetup } from './setup.js';
 import { Installer, installerPermissions } from './installer.js';
@@ -117,7 +118,9 @@ export class GuildRuntime {
         repo.close();
         return;
       }
-      const service = new RegistrationService(config, repo, adapter, { status: async () => 'Verificación manual por reclutadores' });
+      const storage = () => config.configChannel ? this.installer.requirePrivate({ id: config.configChannel }) : adapter.storageChannel();
+      const combatRoles = new DiscordCombatRoles(this.guild, this.botId, storage, (action, error) => this.report(action, error));
+      const service = new RegistrationService(config, repo, adapter, { status: async () => 'Verificación manual por reclutadores' }, combatRoles);
       const ui = new RegistrationUI(config, repo, service, adapter);
       const registration = { config, repo, service, adapter, ui, pending: new Set() };
       this.registration = registration;
@@ -268,7 +271,7 @@ export class GuildRuntime {
     if (this.closed || this.suspended || !this.registration || member.user.bot) return;
     const registration = this.registration;
     const { config, repo, service } = registration;
-    const rolesChanged = [config.rulesRole, config.registeredRole, config.accessRole]
+    const rolesChanged = [config.rulesRole, config.registeredRole, config.accessRole, ...service.combatRoles.ids]
       .some(id => old.roles.cache.has(id) !== member.roles.cache.has(id));
     const { id, nickname } = member;
     const nicknameChanged = old.nickname !== nickname;
